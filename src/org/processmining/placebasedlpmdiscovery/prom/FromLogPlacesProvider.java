@@ -1,6 +1,7 @@
 package org.processmining.placebasedlpmdiscovery.prom;
 
 import org.deckfour.xes.model.XLog;
+import org.processmining.lpms.discovery.DiscoveryParameters;
 import org.processmining.placebasedlpmdiscovery.model.Place;
 import org.processmining.placebasedlpmdiscovery.prom.placediscovery.PlaceDiscoveryAlgorithmId;
 import org.processmining.placebasedlpmdiscovery.prom.placediscovery.algorithms.PlaceDiscoveryAlgorithm;
@@ -55,12 +56,12 @@ public class FromLogPlacesProvider implements PlacesProvider {
     }
 
     /**
-     * Creates a PlacesProvider that discovers places using the recommended algorithm (SPECpp).
+     * Creates a PlacesProvider that discovers places using the recommended approach (eventually follow).
      * @param log the XLog to discover places from
      * @return a PlacesProvider that discovers places using the recommended algorithm
      */
     public static PlacesProvider recommended(XLog log) {
-        return specpp(log);
+        return eventuallyFollows(log, DiscoveryParameters.Default.proximity);
     }
 
     /**
@@ -101,5 +102,17 @@ public class FromLogPlacesProvider implements PlacesProvider {
     public static PlacesProvider inductiveMiner(XLog log) {
         InductiveMinerPlaceDiscoveryParameters parameters = new InductiveMinerPlaceDiscoveryParameters();
         return getInstance(log, parameters);
+    }
+
+    /**
+     * Creates a PlacesProvider that creates a place (a | b) for each pair of different activities a and b such that
+     * b eventually follows a within the given proximity in the event log.
+     *
+     * @param log       the XLog to create places from
+     * @param proximity the maximal window size in which b has to follow a
+     * @return a PlacesProvider that creates places from the eventually-follows relation within the proximity
+     */
+    public static PlacesProvider eventuallyFollows(XLog log, int proximity) {
+        return new EventuallyFollowsPlacesProvider(log, proximity);
     }
 }
