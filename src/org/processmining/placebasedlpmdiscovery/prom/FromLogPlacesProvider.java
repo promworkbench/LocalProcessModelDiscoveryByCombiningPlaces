@@ -56,12 +56,12 @@ public class FromLogPlacesProvider implements PlacesProvider {
     }
 
     /**
-     * Creates a PlacesProvider that discovers places using the recommended approach (eventually follow).
+     * Creates a PlacesProvider that discovers places using the recommended approach (heuristic windows).
      * @param log the XLog to discover places from
      * @return a PlacesProvider that discovers places using the recommended algorithm
      */
     public static PlacesProvider recommended(XLog log) {
-        return eventuallyFollows(log, DiscoveryParameters.Default.proximity);
+        return heuristicWindows(log, DiscoveryParameters.Default.proximity);
     }
 
     /**
@@ -114,5 +114,17 @@ public class FromLogPlacesProvider implements PlacesProvider {
      */
     public static PlacesProvider eventuallyFollows(XLog log, int proximity) {
         return new EventuallyFollowsPlacesProvider(log, proximity);
+    }
+
+    /**
+     * Creates a PlacesProvider that uses Heuristic-Miner-style dependency and XOR measures over the windows of the
+     * log to create sequence places and choice places with two branches, see {@link HeuristicWindowPlacesProvider}.
+     *
+     * @param log       the XLog to create places from
+     * @param proximity the window size
+     * @return a PlacesProvider that creates sequence and choice places with the default thresholds
+     */
+    public static PlacesProvider heuristicWindows(XLog log, int proximity) {
+        return new HeuristicWindowPlacesProvider(log, proximity);
     }
 }
