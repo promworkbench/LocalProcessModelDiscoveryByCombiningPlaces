@@ -62,25 +62,28 @@ public class ZipLPMExporter {
         Collection<LocalProcessModel> lpms = result.getAllLPMs();
         Function<LocalProcessModel, String> pnmlName = lpm -> prefix + "." + lpm.getId() + ".pnml";
         try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(file.toPath()))) {
+            // the entries are written through a stream that cannot close the zip: the CsvWriter closes its writer
+            // when it is garbage collected (finalize), which would otherwise close the zip in the middle of the export
+            OutputStream entry = nonClosing(zip);
             for (LocalProcessModel lpm : lpms) {
                 zip.putNextEntry(new ZipEntry(pnmlName.apply(lpm)));
                 AcceptingPetriNet apn = LocalProcessModelUtils.getAcceptingPetriNetRepresentation(lpm);
                 if (context == null)
-                    Utils.exportAcceptingPetriNetToOutputStream(apn, zip);
+                    Utils.exportAcceptingPetriNetToOutputStream(apn, entry);
                 else
-                    Utils.exportAcceptingPetriNetToOutputStream(context, apn, zip);
+                    Utils.exportAcceptingPetriNetToOutputStream(context, apn, entry);
                 zip.closeEntry();
             }
 
             zip.putNextEntry(new ZipEntry(prefix + ".csv"));
-            writeScores(lpms, pnmlName, zip);
+            writeScores(lpms, pnmlName, entry);
             zip.closeEntry();
 
             Object coverage = result.getAdditionalResults() == null ?
                     null : result.getAdditionalResults().get(EVENT_COVERAGE_KEY);
             if (coverage instanceof LPMEvaluationController.EventCoverageSetLevel) {
                 zip.putNextEntry(new ZipEntry(prefix + "-coverage.csv"));
-                Writer writer = new OutputStreamWriter(zip, StandardCharsets.UTF_8);
+                Writer writer = new OutputStreamWriter(entry, StandardCharsets.UTF_8);
                 ((LPMEvaluationController.EventCoverageSetLevel) coverage)
                         .export(writer, lpms, pnmlName);
                 writer.flush();
@@ -89,9 +92,26 @@ public class ZipLPMExporter {
         }
     }
 
+    /**
+     * @return a stream that writes to the given stream, but only flushes it when it is closed
+     */
+    private static OutputStream nonClosing(OutputStream out) {
+        return new FilterOutputStream(out) {
+            @Override
+            public void write(byte[] b, int off, int len) throws IOException {
+                out.write(b, off, len);
+            }
+
+            @Override
+            public void close() throws IOException {
+                flush();
+            }
+        };
+    }
+
     private static void writeScores(Collection<LocalProcessModel> lpms, Function<LocalProcessModel, String> pnmlName,
                                     OutputStream out) throws IOException {
-        // the csv writer is not closed, as that would close the zip
+        // the csv writer is not closed: the zip stays open for the next entries
         CsvWriter csvWriter = new CsvWriter(new OutputStreamWriter(out, StandardCharsets.UTF_8), ',');
         csvWriter.write("Name");
         csvWriter.write("Short String");
