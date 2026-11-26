@@ -2,8 +2,6 @@ package org.processmining.placebasedlpmdiscovery.lpmbuilding.algorithms.fpgrowth
 
 import org.apache.commons.math3.util.Pair;
 import org.processmining.eventlogs.window.WindowBasedEventLog;
-import org.processmining.placebasedlpmdiscovery.analysis.analyzers.loganalyzer.LEFRMatrix;
-import org.processmining.placebasedlpmdiscovery.analysis.analyzers.loganalyzer.LogAnalyzer;
 import org.processmining.placebasedlpmdiscovery.lpmbuilding.algorithms.LPMBuildingAlg;
 import org.processmining.placebasedlpmdiscovery.lpmbuilding.algorithms.fpgrowth.placecombination.utils.LPMFromBranchCombinationValidityChecker;
 import org.processmining.placebasedlpmdiscovery.lpmbuilding.algorithms.fpgrowth.placecombination.utils.WindowLPMTreeValidLPMsRandomTraversal;
@@ -25,7 +23,6 @@ import org.processmining.placebasedlpmdiscovery.model.Transition;
 import org.processmining.placebasedlpmdiscovery.model.additionalinfo.LPMAdditionalInfo;
 import org.processmining.placebasedlpmdiscovery.model.fpgrowth.*;
 import org.processmining.placebasedlpmdiscovery.model.logs.EventLog;
-import org.processmining.placebasedlpmdiscovery.placechooser.MainPlaceChooser;
 import org.processmining.placebasedlpmdiscovery.placechooser.PlaceChooser;
 import org.processmining.placebasedlpmdiscovery.utils.LocalProcessModelUtils;
 import org.processmining.placebasedlpmdiscovery.utils.PlaceUtils;
@@ -58,10 +55,9 @@ public class FPGrowthForPlacesLPMBuildingAlg implements LPMBuildingAlg {
         FPGrowthForPlacesLPMBuildingInput cInput = (FPGrowthForPlacesLPMBuildingInput) input;
 
         // choose places
-        LogAnalyzer logAnalyzer = new LogAnalyzer(cInput.getLog().getOriginalLog());
-        LEFRMatrix lefrMatrix = logAnalyzer.getLEFRMatrix(cParameters.getLPMCombinationParameters().getLpmProximity());
-        PlaceChooser placeChooser = new MainPlaceChooser(cInput.getLog().getOriginalLog(),
-                cParameters.getPlaceChooserParameters(), lefrMatrix);
+        PlaceChooser placeChooser = cParameters.getPlaceChooserParameters().getPlaceChooserFactory().create(
+                cInput.getLog(), cParameters.getPlaceChooserParameters(),
+                cParameters.getLPMCombinationParameters().getLpmProximity());
         Set<Place> places = placeChooser.choose(cInput.getPlaces(),
                 cParameters.getPlaceChooserParameters().getPlaceLimit());
 

@@ -11,6 +11,7 @@ import org.processmining.placebasedlpmdiscovery.model.Place;
 import org.processmining.placebasedlpmdiscovery.model.discovery.LPMDiscoveryResult;
 import org.processmining.placebasedlpmdiscovery.model.logs.EventLog;
 import org.processmining.placebasedlpmdiscovery.model.logs.XLogWrapper;
+import org.processmining.placebasedlpmdiscovery.placechooser.PlaceChooserFactory;
 import org.processmining.placebasedlpmdiscovery.prom.PlacesProviderFactory;
 
 import java.util.Set;
@@ -21,6 +22,7 @@ public class PlaceBasedLPMDiscovery implements LPMDiscovery {
     private final PlacesProviderFactory placesProviderFactory;
     private final int proximity;
     private final int concurrencyLimit;
+    private final PlaceChooserFactory placeChooserFactory;
 
     public PlaceBasedLPMDiscovery(PlacesProviderFactory placesProviderFactory) {
         this(placesProviderFactory, DiscoveryParameters.PlaceBased.placeLimit);
@@ -35,10 +37,23 @@ public class PlaceBasedLPMDiscovery implements LPMDiscovery {
     }
 
     public PlaceBasedLPMDiscovery(PlacesProviderFactory placesProviderFactory, int placeLimit, int proximity, int concurrencyLimit) {
+        this(placesProviderFactory, placeLimit, proximity, concurrencyLimit, PlaceChooserFactory.liftCoverage());
+    }
+
+    /**
+     * @param placesProviderFactory creates the provider of the candidate places
+     * @param placeLimit            the maximal number of places used for the discovery
+     * @param proximity             the maximal window size
+     * @param concurrencyLimit      the concurrency cardinality used when combining places
+     * @param placeChooserFactory   creates the chooser that selects at most placeLimit of the provided places
+     */
+    public PlaceBasedLPMDiscovery(PlacesProviderFactory placesProviderFactory, int placeLimit, int proximity,
+                                  int concurrencyLimit, PlaceChooserFactory placeChooserFactory) {
         this.placesProviderFactory = placesProviderFactory;
         this.placeLimit = placeLimit;
         this.proximity = proximity;
         this.concurrencyLimit = concurrencyLimit;
+        this.placeChooserFactory = placeChooserFactory;
     }
 
     @Override
@@ -48,6 +63,7 @@ public class PlaceBasedLPMDiscovery implements LPMDiscovery {
         PlaceBasedLPMDiscoveryParameters parameters = new PlaceBasedLPMDiscoveryParameters(eventLog);
         parameters.getLpmCombinationParameters().setLpmProximity(proximity);
         parameters.getPlaceChooserParameters().setPlaceLimit(this.placeLimit);
+        parameters.getPlaceChooserParameters().setPlaceChooserFactory(this.placeChooserFactory);
         parameters.getLpmCombinationParameters().setConcurrencyCardinality(this.concurrencyLimit);
 
         LPMDiscoveryAlgBuilder builder = Main.createDefaultBuilder(log, parameters);

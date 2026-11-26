@@ -1,8 +1,10 @@
 package org.processmining.placebasedlpmdiscovery.lpmdiscovery;
 
 import org.deckfour.xes.model.XLog;
+import org.processmining.lpms.discovery.DiscoveryParameters;
 import org.processmining.lpms.discovery.lada.LADA;
 import org.processmining.placebasedlpmdiscovery.model.discovery.LPMDiscoveryResult;
+import org.processmining.placebasedlpmdiscovery.placechooser.PlaceChooserFactory;
 import org.processmining.placebasedlpmdiscovery.prom.PlacesProvider;
 
 public interface LPMDiscovery {
@@ -23,6 +25,23 @@ public interface LPMDiscovery {
 
     static LPMDiscovery placeBased(PlacesProvider placesProvider, int placeLimit) {
         return new PlaceBasedLPMDiscovery((XLog log) -> placesProvider, placeLimit);
+    }
+
+    /**
+     * @param placesProvider      the provider of the candidate places
+     * @param placeLimit          the maximal number of places used for the discovery
+     * @param placeChooserFactory creates the chooser that selects at most placeLimit of the provided places
+     */
+    static LPMDiscovery placeBased(PlacesProvider placesProvider, int placeLimit,
+                                   PlaceChooserFactory placeChooserFactory) {
+        return new PlaceBasedLPMDiscovery((XLog log) -> placesProvider, placeLimit,
+                DiscoveryParameters.Default.proximity, 2, placeChooserFactory);
+    }
+
+    static LPMDiscovery placeBased(PlacesProvider placesProvider, int placeLimit,
+                                   PlaceChooserFactory placeChooserFactory, int concurrencyLimit) {
+        return new PlaceBasedLPMDiscovery((XLog log) -> placesProvider, placeLimit,
+                DiscoveryParameters.Default.proximity, concurrencyLimit, placeChooserFactory);
     }
 
     static LPMDiscovery placeBased(PlacesProvider placesProvider, int placeLimit, int concurrencyLimit) {

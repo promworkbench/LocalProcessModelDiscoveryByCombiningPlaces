@@ -110,3 +110,35 @@ src/resources/
 src/META-INF/
 
 output
+/bin/libs-external/.project
+/bin/testfiles/NewPackage_Example.txt
+/bin/build.xml
+
+# Generated data folders
+/data/lpms/artificialBig/
+/data/lpms/bpi2012_res10939/
+/data/lpms/bpi2012_res10939-20250822/
+/data/lpms/rtfm.json/
+/data/lpms/sepsis/
+/data/lpms/song/
+/data/test/alignments/
+/data/test/lpms/tax/
+
+# Generated data files
+/data/clustering/bpi2012_res10939_datavectors-original.csv
+/data/clustering/sepsis_datavectors-original.csv
+/data/clustering/sepsis_datavectors.csv
+/data/clustering/sepsis_distance.csv
+/data/clustering/times.csv
+/data/diagnostics/lpm_set.json
+/data/logs/hospital_billing.xes
+/data/logs/sepsis.xes
+/data/lpms/bpi2012_res10939-20250822.json
+/data/lpms/bpi2012_res10939-specpp-coverage.csv
+/data/lpms/bpi2012_res10939-specpp.json
+/data/lpms/bpi2012_res10939-specpp.json.json
+/data/lpms/hospital_billing-specpp.json
+/data/lpms/rtfm.json.json
+/data/lpms/sepsis.json
+/data/lpms/song.json
+/data/lpms/times.csv

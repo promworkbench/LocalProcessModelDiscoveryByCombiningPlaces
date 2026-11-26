@@ -1,8 +1,5 @@
 package org.processmining.placebasedlpmdiscovery.placechooser;
 
-import org.deckfour.xes.model.XLog;
-import org.processmining.placebasedlpmdiscovery.utils.LogUtils;
-
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.Set;
@@ -14,6 +11,7 @@ public class PlaceChooserParameters {
     private Set<String> chosenActivities;
     private int followRelationsLimit;
     private double coveredPassagesThreshold;
+    private PlaceChooserFactory placeChooserFactory;
 
     public PlaceChooserParameters(Set<String> chosenActivities) {
         this.placeLimit = 50;
@@ -21,6 +19,20 @@ public class PlaceChooserParameters {
         this.chosenActivities = chosenActivities;
         this.coveredPassagesThreshold = 0.3;
         this.followRelationsLimit = 7;
+        this.placeChooserFactory = PlaceChooserFactory.main();
+    }
+
+    /**
+     * @return the factory of the place chooser that selects at most {@link #getPlaceLimit()} places for discovery
+     */
+    public PlaceChooserFactory getPlaceChooserFactory() {
+        return placeChooserFactory;
+    }
+
+    public void setPlaceChooserFactory(PlaceChooserFactory placeChooserFactory) {
+        if (placeChooserFactory == null)
+            throw new IllegalArgumentException("The place chooser factory should not be null.");
+        this.placeChooserFactory = placeChooserFactory;
     }
 
     public int getPlaceLimit() {
