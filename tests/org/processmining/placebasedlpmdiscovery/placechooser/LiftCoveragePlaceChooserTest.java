@@ -12,6 +12,14 @@ import java.util.stream.Collectors;
 
 public class LiftCoveragePlaceChooserTest {
 
+    private static final long[] NO_EVENTS = new long[0];
+
+    private static ScoredPlace withEvents(ScoredPlace sp, int... events) {
+        for (int event : events)
+            sp.events.set(event);
+        return sp;
+    }
+
     private static EventLog log(List<List<String>> traces) {
         return XLogWrapper.fromListOfTracesAsListStrings(traces);
     }
@@ -96,6 +104,13 @@ public class LiftCoveragePlaceChooserTest {
         Assert.assertEquals(0, ab.support);
     }
 
+    private static BitSet bits(int... indexes) {
+        BitSet bits = new BitSet();
+        for (int index : indexes)
+            bits.set(index);
+        return bits;
+    }
+
     @Test
     public void givenBudget_whenChoose_thenCoverageBeforeHigherLift() {
         // (x | y) has the lowest lift, but it is the only place covering x and y
@@ -104,7 +119,7 @@ public class LiftCoveragePlaceChooserTest {
                 scoredPlace("b | a", 40, 50, 50, 100),  // lift 1.6
                 scoredPlace("x | y", 10, 50, 50, 100)); // lift 0.4
 
-        Set<Place> chosen = LiftCoveragePlaceChooser.selectScored(scored, 2, 0);
+        Set<Place> chosen = LiftCoveragePlaceChooser.selectScored(scored, NO_EVENTS, 2, 0);
 
         Assert.assertEquals(new HashSet<>(Arrays.asList(Place.from("a | b"), Place.from("x | y"))), chosen);
     }
@@ -112,15 +127,86 @@ public class LiftCoveragePlaceChooserTest {
     @Test
     public void givenRemainingBudget_whenChoose_thenFilledByLift() {
         List<ScoredPlace> scored = Arrays.asList(
-                scoredPlace("a | b", 50, 50, 50, 100),  // lift 2, covers a out, b in
-                scoredPlace("b | a", 40, 50, 50, 100),  // lift 1.6, covers b out, a in
-                scoredPlace("a, b | b", 30, 50, 50, 100), // lift 1.2, covers nothing new
-                scoredPlace("a | a, b", 35, 50, 50, 100)); // lift 1.4, covers nothing new
+                scoredPlace("a | b", 50, 50, 50, 100),  // lift 2, covers a and b
+                scoredPlace("b | a", 40, 50, 50, 100),  // lift 1.6
+                scoredPlace("a, b | b", 30, 50, 50, 100), // lift 1.2
+                scoredPlace("a | a, b", 35, 50, 50, 100)); // lift 1.4
 
-        Set<Place> chosen = LiftCoveragePlaceChooser.selectScored(scored, 3, 0);
+        Set<Place> chosen = LiftCoveragePlaceChooser.selectScored(scored, NO_EVENTS, 3, 0);
 
         Assert.assertEquals(new HashSet<>(Arrays.asList(
                 Place.from("a | b"), Place.from("b | a"), Place.from("a | a, b"))), chosen);
+    }
+
+    @Test
+    public void givenTraceAndProximity3_whenCoverEvents_thenEventsWithinProximityCovered() {
+        // events 0..3 = a, b, c, d; with proximity 3 the output has to be at most 2 events after the input
+        EventLog log = log(Collections.singletonList(trace("a", "b", "c", "d")));
+        LiftCoveragePlaceChooser chooser = chooser(log, 3, 0);
+        List<ScoredPlace> scored = chooser.score(Arrays.asList(
+                Place.from("a | b"), Place.from("a | c"), Place.from("a | d"), Place.from("b | a"),
+                Place.from("a | b, d")));
+        long[] weights = chooser.coverEvents(scored);
+
+        Assert.assertArrayEquals(new long[]{1, 1, 1, 1}, weights);
+        Assert.assertEquals(bits(0, 1), find(scored, "a | b").events);
+        Assert.assertEquals(bits(0, 2), find(scored, "a | c").events);
+        Assert.assertEquals(bits(), find(scored, "a | d").events);
+        Assert.assertEquals(bits(), find(scored, "b | a").events);
+        Assert.assertEquals(bits(0, 1), find(scored, "a | b, d").events);
+    }
+
+    @Test
+    public void givenVariantTwice_whenCoverEvents_thenEventsWeightedByTraceCount() {
+        EventLog log = log(Arrays.asList(trace("a", "b"), trace("a", "b"), trace("x", "y")));
+        LiftCoveragePlaceChooser chooser = chooser(log, 2, 0);
+        long[] weights = chooser.coverEvents(chooser.score(Collections.singletonList(Place.from("a | b"))));
+
+        long[] sorted = weights.clone();
+        Arrays.sort(sorted);
+        Assert.assertArrayEquals(new long[]{1, 1, 2, 2}, sorted);
+    }
+
+    @Test
+    public void givenRedundantPlaceWithHigherLift_whenChoose_thenPlaceCoveringNewEventsChosen() {
+        // after (a | b), (b | a) covers no new events, while (a, b | b) does, although its lift is lower
+        long[] weights = {1, 1, 1, 1, 1, 1};
+        List<ScoredPlace> scored = Arrays.asList(
+                withEvents(scoredPlace("a | b", 50, 50, 50, 100), 0, 1, 2, 3),    // lift 2
+                withEvents(scoredPlace("b | a", 40, 50, 50, 100), 0, 1, 2, 3),    // lift 1.6
+                withEvents(scoredPlace("a, b | b", 30, 50, 50, 100), 4, 5));      // lift 1.2
+
+        Set<Place> chosen = LiftCoveragePlaceChooser.selectScored(scored, weights, 2, 0);
+
+        Assert.assertEquals(new HashSet<>(Arrays.asList(Place.from("a | b"), Place.from("a, b | b"))), chosen);
+    }
+
+    @Test
+    public void givenEventWeights_whenChoose_thenMoreFrequentEventsFirst() {
+        // (b | a) covers one event of a variant with 10 traces, (a, b | b) two events of a variant with 1 trace
+        long[] weights = {1, 1, 10, 1, 1};
+        List<ScoredPlace> scored = Arrays.asList(
+                withEvents(scoredPlace("a | b", 50, 50, 50, 100), 0, 1),
+                withEvents(scoredPlace("b | a", 40, 50, 50, 100), 2),
+                withEvents(scoredPlace("a, b | b", 45, 50, 50, 100), 3, 4));
+
+        Set<Place> chosen = LiftCoveragePlaceChooser.selectScored(scored, weights, 2, 0);
+
+        Assert.assertEquals(new HashSet<>(Arrays.asList(Place.from("a | b"), Place.from("b | a"))), chosen);
+    }
+
+    @Test
+    public void givenLiftBelowOne_whenChoose_thenNotChosenForEventCoverage() {
+        // (a, b | b) covers new events, but its lift 0.8 is below chance, so the budget goes to (b | a) by lift
+        long[] weights = {1, 1, 1, 1, 1, 1};
+        List<ScoredPlace> scored = Arrays.asList(
+                withEvents(scoredPlace("a | b", 50, 50, 50, 100), 0, 1, 2, 3),    // lift 2
+                withEvents(scoredPlace("b | a", 40, 50, 50, 100), 0, 1, 2, 3),    // lift 1.6
+                withEvents(scoredPlace("a, b | b", 20, 50, 50, 100), 4, 5));      // lift 0.8
+
+        Set<Place> chosen = LiftCoveragePlaceChooser.selectScored(scored, weights, 2, 0);
+
+        Assert.assertEquals(new HashSet<>(Arrays.asList(Place.from("a | b"), Place.from("b | a"))), chosen);
     }
 
     @Test
@@ -130,8 +216,8 @@ public class LiftCoveragePlaceChooserTest {
                 scoredPlace("x | y", 1, 1, 1, 100));   // lift 100, but support 1 % of the windows
 
         Assert.assertEquals(Collections.singleton(Place.from("a | b")),
-                LiftCoveragePlaceChooser.selectScored(scored, 10, 0.05));
-        Assert.assertEquals(2, LiftCoveragePlaceChooser.selectScored(scored, 10, 0.01).size());
+                LiftCoveragePlaceChooser.selectScored(scored, NO_EVENTS, 10, 0.05));
+        Assert.assertEquals(2, LiftCoveragePlaceChooser.selectScored(scored, NO_EVENTS, 10, 0.01).size());
     }
 
     @Test
@@ -141,7 +227,7 @@ public class LiftCoveragePlaceChooserTest {
                 scoredPlace("b | a", 0, 50, 50, 100));
 
         Assert.assertEquals(Collections.singleton(Place.from("a | b")),
-                LiftCoveragePlaceChooser.selectScored(scored, 10, 0));
+                LiftCoveragePlaceChooser.selectScored(scored, NO_EVENTS, 10, 0));
     }
 
     @Test
