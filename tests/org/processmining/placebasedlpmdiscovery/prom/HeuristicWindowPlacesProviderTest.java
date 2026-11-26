@@ -81,6 +81,28 @@ public class HeuristicWindowPlacesProviderTest {
     }
 
     @Test
+    public void givenLoop_whenStatistics_thenCloserPairsWeighMore() {
+        // b x a d b: b >> x at distance 1, x >> b at distance 3
+        WindowStatistics stats = WindowStatistics.of(log(trace("b", "x", "a", "d", "b")), 5);
+
+        Assert.assertTrue(stats.weightedFollows("b", "x") > stats.weightedFollows("x", "b"));
+        // two (padded) windows contain both x and the later b, each counts 1/3
+        Assert.assertEquals(2.0 / 3, stats.weightedFollows("x", "b"), 1e-9);
+    }
+
+    @Test
+    public void givenLoopWithChoice_whenProvide_thenChoicePlaceDespiteLaterIterations() {
+        // artificialSmall.xes: in the loop, the b of the next iteration follows x and y a few events later
+        Set<Place> places = provide(log(
+                trace("s", "b", "a", "x", "a", "d", "b", "a", "a", "a", "y", "d", "a", "b", "y", "a", "a", "d", "a",
+                        "e"),
+                trace("s", "a", "a", "a", "b", "x", "a", "d", "b", "a", "x", "a", "d", "a", "a", "a", "a", "b", "x",
+                        "d", "b", "a", "x", "d", "e")), 7);
+
+        Assert.assertTrue(places.contains(Place.from("b | x, y")));
+    }
+
+    @Test
     public void givenMostlyOneOrder_whenProvide_thenOnlyDominantDirection() {
         // a before b 5 times, b before a once: dep(a, b) = (5 - 1) / 7 = 0.57, dep(b, a) is negative
         Set<Place> places = provide(log(trace("a", "b"), trace("a", "b"), trace("a", "b"), trace("a", "b"),

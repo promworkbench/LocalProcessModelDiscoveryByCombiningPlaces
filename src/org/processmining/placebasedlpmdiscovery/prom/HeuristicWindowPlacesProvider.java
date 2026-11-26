@@ -20,9 +20,12 @@ import java.util.*;
  * number of windows in which some a occurs before some b, and N is the number of windows.
  * <ul>
  *     <li><b>Sequence places</b> (a | b): created when b follows a often enough, W(a &gt;&gt; b) &ge; minSupport * N,
- *     and mostly in that order, dep(a, b) = (W(a &gt;&gt; b) - W(b &gt;&gt; a)) / (W(a &gt;&gt; b) + W(b &gt;&gt; a)
+ *     and mostly in that order, dep(a, b) = (D(a &gt;&gt; b) - D(b &gt;&gt; a)) / (D(a &gt;&gt; b) + D(b &gt;&gt; a)
  *     + 1)
- *     &ge; dependencyThreshold. Pairs that occur in both orders (concurrency) get no place.</li>
+ *     &ge; dependencyThreshold. D(a &gt;&gt; b) is W(a &gt;&gt; b) where each window counts 1/d, with d the
+ *     distance from the closest a to a later b in the window. Without the distance, in a loop the b of the next
+ *     iteration makes a far-away b &gt;&gt; a count as much as the direct a &gt;&gt; b. Pairs that occur in both
+ *     orders (concurrency) get no place.</li>
  *     <li><b>Choice split places</b> (a | b, c): created when (a | b) and (a | c) are sequence places, and b and c
  *     rarely both follow a in the same window, i.e.,
  *     W(a &gt;&gt; b and a &gt;&gt; c) / (W(a &gt;&gt; b) + W(a &gt;&gt; c) + 1) &lt; xorThreshold. Otherwise b and
@@ -66,7 +69,7 @@ public class HeuristicWindowPlacesProvider implements PlacesProvider {
         this.minSupport = minSupport;
     }
 
-    static double dependency(long ab, long ba) {
+    static double dependency(double ab, double ba) {
         return 1.0 * (ab - ba) / (ab + ba + 1);
     }
 
@@ -134,7 +137,7 @@ public class HeuristicWindowPlacesProvider implements PlacesProvider {
         long ab = stats.follows(a, b);
         if (ab == 0 || ab < minSupport * stats.total)
             return false;
-        return dependency(ab, stats.follows(b, a)) >= dependencyThreshold;
+        return dependency(stats.weightedFollows(a, b), stats.weightedFollows(b, a)) >= dependencyThreshold;
     }
 
     private boolean isChoice(long both, long first, long second) {
@@ -150,6 +153,12 @@ public class HeuristicWindowPlacesProvider implements PlacesProvider {
          * W(a &gt;&gt; b) for a != b.
          */
         final Map<Pair, Long> follows = new HashMap<>();
+        /**
+         * D(a &gt;&gt; b) for a != b: like W(a &gt;&gt; b), but each window counts 1/d, where d is the distance from
+         * the
+         * closest a to a later b in the window.
+         */
+        final Map<Pair, Double> weightedFollows = new HashMap<>();
         /**
          * W(a &gt;&gt; b and a &gt;&gt; c), keyed by (a, b, c); the order of b and c does not matter.
          */
@@ -197,6 +206,18 @@ public class HeuristicWindowPlacesProvider implements PlacesProvider {
                     addPairs(stats.bothFollow, a, after, weight);
                     addPairs(stats.bothPrecede, a, before, weight);
                 }
+
+                // the closest a before b in the window decides how much the window counts for a before b
+                Map<Pair, Integer> nearest = new HashMap<>();
+                for (int i = 0; i < window.size(); i++)
+                    for (int j = i + 1; j < window.size(); j++) {
+                        String a = window.get(i).getName();
+                        String b = window.get(j).getName();
+                        if (!a.equals(b))
+                            nearest.merge(new Pair(a, b), j - i, Math::min);
+                    }
+                for (Map.Entry<Pair, Integer> entry : nearest.entrySet())
+                    stats.weightedFollows.merge(entry.getKey(), (double) weight / entry.getValue(), Double::sum);
             }
             return stats;
         }
@@ -209,6 +230,10 @@ public class HeuristicWindowPlacesProvider implements PlacesProvider {
 
         long follows(String a, String b) {
             return follows.getOrDefault(new Pair(a, b), 0L);
+        }
+
+        double weightedFollows(String a, String b) {
+            return weightedFollows.getOrDefault(new Pair(a, b), 0.0);
         }
     }
 
