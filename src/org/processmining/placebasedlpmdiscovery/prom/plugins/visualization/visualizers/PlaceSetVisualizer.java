@@ -12,9 +12,11 @@ import org.processmining.placebasedlpmdiscovery.model.LocalProcessModel;
 import org.processmining.placebasedlpmdiscovery.model.Place;
 import org.processmining.placebasedlpmdiscovery.model.serializable.PlaceSet;
 import org.processmining.placebasedlpmdiscovery.model.serializable.SerializableList;
+import org.processmining.placebasedlpmdiscovery.prom.datacommunication.GlobalDCListenerForProm;
 import org.processmining.placebasedlpmdiscovery.utils.LocalProcessModelUtils;
 import org.processmining.placebasedlpmdiscovery.view.components.ComponentFactory;
 import org.processmining.placebasedlpmdiscovery.view.components.placesetdisplay.PlaceSetDisplayComponentType;
+import org.processmining.placebasedlpmdiscovery.view.datacommunication.DataCommunicationControllerVM;
 import org.processmining.placebasedlpmdiscovery.view.dependencyinjection.ViewGuiceModule;
 
 import javax.swing.*;
@@ -36,6 +38,8 @@ public class PlaceSetVisualizer {
             return new JPanel();
 
         Injector guice = Guice.createInjector(new ViewGuiceModule());
+        // adds the LPMs/places exported from the table (right click > Export) to the ProM workspace
+        new GlobalDCListenerForProm(context, guice.getInstance(DataCommunicationControllerVM.class));
         ComponentFactory componentFactory = guice.getInstance(ComponentFactory.class);
 
         return componentFactory.createPlaceSetDisplayComponent(PlaceSetDisplayComponentType.SimplePlaceCollection,
