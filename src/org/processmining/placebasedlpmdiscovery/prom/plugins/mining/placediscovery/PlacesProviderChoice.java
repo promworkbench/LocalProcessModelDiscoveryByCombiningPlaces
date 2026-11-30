@@ -12,10 +12,7 @@ import org.processmining.placebasedlpmdiscovery.prom.PlacesProvider;
 public enum PlacesProviderChoice {
     HEURISTIC_WINDOWS("Heuristic windows (sequence and choice places)", true),
     EVENTUALLY_FOLLOWS("Eventually follows (all sequence places)", true),
-    EST_MINER("EST-Miner", false),
-    SPECPP("SPECpp", false),
-    HEURISTIC_MINER("Heuristic Miner", false),
-    INDUCTIVE_MINER("Inductive Miner", false);
+    SPECPP("SPECpp", false);
 
     private final String label;
     private final boolean windowBased;
@@ -41,14 +38,8 @@ public enum PlacesProviderChoice {
                         parameters.getMinSupport());
             case EVENTUALLY_FOLLOWS:
                 return FromLogPlacesProvider.eventuallyFollows(log, parameters.getProximity());
-            case EST_MINER:
-                return FromLogPlacesProvider.est(log);
             case SPECPP:
                 return FromLogPlacesProvider.specpp(log);
-            case HEURISTIC_MINER:
-                return FromLogPlacesProvider.heuristicMiner(log);
-            case INDUCTIVE_MINER:
-                return FromLogPlacesProvider.inductiveMiner(log);
             default:
                 throw new IllegalStateException("Unsupported places provider: " + this);
         }

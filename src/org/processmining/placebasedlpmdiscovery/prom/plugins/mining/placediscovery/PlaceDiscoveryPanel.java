@@ -8,9 +8,13 @@ import org.processmining.framework.util.ui.widgets.ProMComboBox;
 import org.processmining.framework.util.ui.widgets.ProMPropertiesPanel;
 import org.processmining.framework.util.ui.widgets.ProMTextField;
 
+import javax.swing.*;
+import java.awt.*;
+import java.util.Arrays;
+
 /**
  * The configuration dialog of the {@link PlaceDiscoveryPlugin}. Only the settings used by the chosen provider are
- * enabled.
+ * shown: the thresholds only for the heuristic windows provider, the proximity for both window-based providers.
  */
 public class PlaceDiscoveryPanel extends ProMPropertiesPanel {
 
@@ -44,18 +48,35 @@ public class PlaceDiscoveryPanel extends ProMPropertiesPanel {
         minSupportField = addTextField("Min support (fraction of windows)",
                 String.valueOf(parameters.getMinSupport()));
 
-        providerComboBox.addActionListener(e -> updateEnabled());
-        updateEnabled();
+        providerComboBox.addActionListener(e -> updateVisibility());
+        updateVisibility();
     }
 
-    private void updateEnabled() {
+    /**
+     * Shows or hides the whole row of a property: {@link #addProperty} wraps the label and the component in a row
+     * panel and puts a vertical strut in front of every row but the first, which is hidden too so that no gaps are
+     * left.
+     */
+    private static void setRowVisible(JComponent component, boolean visible) {
+        Container row = component.getParent();
+        row.setVisible(visible);
+        Container properties = row.getParent();
+        int index = Arrays.asList(properties.getComponents()).indexOf(row);
+        if (index > 0 && properties.getComponent(index - 1) instanceof Box.Filler) {
+            properties.getComponent(index - 1).setVisible(visible);
+        }
+    }
+
+    private void updateVisibility() {
         PlacesProviderChoice choice = (PlacesProviderChoice) providerComboBox.getSelectedItem();
         boolean windowBased = choice != null && choice.isWindowBased();
         boolean heuristic = choice == PlacesProviderChoice.HEURISTIC_WINDOWS;
-        proximitySlider.setEnabled(windowBased);
-        dependencySlider.setEnabled(heuristic);
-        xorSlider.setEnabled(heuristic);
-        minSupportField.setEnabled(heuristic);
+        setRowVisible(proximitySlider, windowBased);
+        setRowVisible(dependencySlider, heuristic);
+        setRowVisible(xorSlider, heuristic);
+        setRowVisible(minSupportField, heuristic);
+        revalidate();
+        repaint();
     }
 
     /**
