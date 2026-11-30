@@ -80,11 +80,29 @@ public class PlaceDiscoveryPanel extends ProMPropertiesPanel {
     }
 
     /**
-     * Writes the chosen settings into the parameters.
+     * Writes the chosen settings into the parameters. Settings that are hidden for the chosen provider are neither
+     * validated nor written, so the parameters keep their previous values for them.
      *
-     * @throws IllegalArgumentException if the min support is not a number in [0, 1]
+     * @throws IllegalArgumentException if the heuristic windows provider is chosen and the min support is not a
+     *                                  number in [0, 1]
      */
     public void applyTo(PlaceDiscoveryPluginParameters parameters) {
+        PlacesProviderChoice choice = (PlacesProviderChoice) providerComboBox.getSelectedItem();
+        boolean heuristic = choice == PlacesProviderChoice.HEURISTIC_WINDOWS;
+        double minSupport = heuristic ? parseMinSupport() : parameters.getMinSupport();
+
+        parameters.setProvider(choice);
+        if (choice != null && choice.isWindowBased()) {
+            parameters.setProximity(proximitySlider.getValue());
+        }
+        if (heuristic) {
+            parameters.setDependencyThreshold(dependencySlider.getValue());
+            parameters.setXorThreshold(xorSlider.getValue());
+            parameters.setMinSupport(minSupport);
+        }
+    }
+
+    private double parseMinSupport() {
         double minSupport;
         try {
             minSupport = Double.parseDouble(minSupportField.getText().trim());
@@ -94,11 +112,6 @@ public class PlaceDiscoveryPanel extends ProMPropertiesPanel {
         }
         if (minSupport < 0 || minSupport > 1)
             throw new IllegalArgumentException("The min support should be in [0, 1], but was " + minSupport + ".");
-
-        parameters.setProvider((PlacesProviderChoice) providerComboBox.getSelectedItem());
-        parameters.setProximity(proximitySlider.getValue());
-        parameters.setDependencyThreshold(dependencySlider.getValue());
-        parameters.setXorThreshold(xorSlider.getValue());
-        parameters.setMinSupport(minSupport);
+        return minSupport;
     }
 }

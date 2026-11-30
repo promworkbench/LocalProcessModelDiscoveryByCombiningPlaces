@@ -1,14 +1,17 @@
 package org.processmining.placebasedlpmdiscovery.prom.plugins.mining.placediscovery;
 
 import org.deckfour.uitopia.api.event.TaskListener;
+import org.deckfour.xes.extension.std.XConceptExtension;
 import org.deckfour.xes.model.XLog;
 import org.processmining.contexts.uitopia.UIPluginContext;
 import org.processmining.contexts.uitopia.annotations.UITopiaVariant;
 import org.processmining.framework.plugin.PluginContext;
 import org.processmining.framework.plugin.annotations.Plugin;
 import org.processmining.framework.plugin.annotations.PluginVariant;
+import org.processmining.framework.providedobjects.ProvidedObjectDeletedException;
+import org.processmining.framework.providedobjects.ProvidedObjectID;
+import org.processmining.framework.providedobjects.ProvidedObjectManager;
 import org.processmining.placebasedlpmdiscovery.model.serializable.PlaceSet;
-import org.processmining.placebasedlpmdiscovery.prom.ContextKeeper;
 
 import javax.swing.*;
 
@@ -58,15 +61,31 @@ public class PlaceDiscoveryPlugin {
             requiredParameterLabels = {0, 1}
     )
     public static PlaceSet discover(PluginContext context, XLog log, PlaceDiscoveryPluginParameters parameters) {
-        ContextKeeper.setUp(context);
-
         PlaceSet places = new PlaceSet(parameters.getProvider().create(log, parameters).provide());
         try {
-            context.getFutureResult(0).setLabel("Places (" + parameters.getProvider() + ", "
-                    + places.getPlaces().getPlaces().size() + ")");
+            context.getFutureResult(0).setLabel("Places of " + logName(context, log) + " ("
+                    + parameters.getProvider().describe(parameters) + ")");
         } catch (Throwable ignored) {
             // the label is only cosmetic, e.g. there is no future result when the plugin is called directly
         }
         return places;
+    }
+
+    /**
+     * @return the name of the log in the ProM workspace (usually the file name), else its concept:name, else "log"
+     */
+    private static String logName(PluginContext context, XLog log) {
+        ProvidedObjectManager manager = context.getProvidedObjectManager();
+        for (ProvidedObjectID id : manager.getProvidedObjects()) {
+            try {
+                if (manager.getProvidedObjectObject(id, false) == log) {
+                    return manager.getProvidedObjectLabel(id);
+                }
+            } catch (ProvidedObjectDeletedException ignored) {
+                // deleted in the meantime, so it is not the log
+            }
+        }
+        String name = XConceptExtension.instance().extractName(log);
+        return name == null ? "log" : name;
     }
 }
