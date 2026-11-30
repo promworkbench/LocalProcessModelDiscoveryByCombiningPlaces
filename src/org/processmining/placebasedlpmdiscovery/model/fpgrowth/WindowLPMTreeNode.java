@@ -178,13 +178,9 @@ public class WindowLPMTreeNode {
             CircularListWithMapping<Set<WindowLPMTreeNode>, Integer> subChildren = this.children.get(i);
             if (subChildren == null)
                 continue;
-            for (int j = i + 1; j <= pos; ++j) {
-                if (subChildren.isMapping(j, event)) {
-                    if (subChildren.isPosOld(j))
-                        continue;
-                    res.addAll(subChildren.get(j));
-                }
-            }
+            // only the children whose output event is exactly at pos
+            if (subChildren.isMapping(pos, event) && !subChildren.isPosOld(pos))
+                res.addAll(subChildren.get(pos));
         }
         return res;
     }

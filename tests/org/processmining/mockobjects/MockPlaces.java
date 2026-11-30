@@ -5,18 +5,22 @@ import org.processmining.placebasedlpmdiscovery.model.Transition;
 
 public class MockPlaces {
 
-    public static Place getSequencePlace_ab() {
+    /**
+     * Creates a sequence place with one visible input and one visible output transition.
+     */
+    public static Place getSequencePlace(String input, String output) {
         Place p = new Place();
-        p.addInputTransition(new Transition("a", false));
-        p.addOutputTransition(new Transition("b", false));
+        p.addInputTransition(new Transition(input, false));
+        p.addOutputTransition(new Transition(output, false));
         return p;
     }
 
+    public static Place getSequencePlace_ab() {
+        return getSequencePlace("a", "b");
+    }
+
     public static Place getSequencePlace_bc() {
-        Place p = new Place();
-        p.addInputTransition(new Transition("b", false));
-        p.addOutputTransition(new Transition("c", false));
-        return p;
+        return getSequencePlace("b", "c");
     }
 
     public static Place getChoiceOutPlace() {

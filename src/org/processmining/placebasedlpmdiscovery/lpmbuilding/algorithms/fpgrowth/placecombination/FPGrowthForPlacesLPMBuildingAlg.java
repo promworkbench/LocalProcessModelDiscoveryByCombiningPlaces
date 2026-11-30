@@ -176,14 +176,26 @@ public class FPGrowthForPlacesLPMBuildingAlg implements LPMBuildingAlg {
         if (concurrencyCardinality == 1)
             return;
         List<UUID> lpmIds = new ArrayList<>(lpmFiringSequenceMap.keySet());
+        // the occurrences (lpm + replayed events) already present in the window, used to skip branch combinations that
+        // produce one of them again. The same lpm replaying a different subsequence of events is a different
+        // occurrence and is kept, consistent with the local tree (e.g. a -> b twice in the window <a, a, b>).
+        Set<Pair<LocalProcessModel, List<Integer>>> lpmOccurrencesInWindow = lpmFiringSequenceMap.values().stream()
+                .map(entry -> getOccurrence(entry.getFirst(), entry.getSecond()))
+                .collect(Collectors.toCollection(HashSet::new));
         for (int i = 0; i < lpmIds.size(); ++i) {
-            addBranchCombinations(lpmIds.get(i), lpmIds, i + 1,
-                    lpmFiringSequenceMap, 2, concurrencyCardinality, lpmValidityChecker, creator);
+            addBranchCombinations(lpmIds.get(i), lpmIds, i + 1, lpmFiringSequenceMap, lpmOccurrencesInWindow,
+                    2, concurrencyCardinality, lpmValidityChecker, creator);
         }
+    }
+
+    private static Pair<LocalProcessModel, List<Integer>> getOccurrence(LocalProcessModel lpm,
+                                                                       LPMTemporaryWindowInfo tempInfo) {
+        return new Pair<>(lpm, tempInfo.getReplayedEventsIndices());
     }
 
     private void addBranchCombinations(UUID lpmId, List<UUID> lpmIds, int from,
                                        Map<UUID, Pair<LocalProcessModel, LPMTemporaryWindowInfo>> lpmWithTemporaryInfo,
+                                       Set<Pair<LocalProcessModel, List<Integer>>> lpmOccurrencesInWindow,
                                        int currIteration, int lastIteration,
                                        LPMFromBranchCombinationValidityChecker lpmValidityChecker,
                                        LPMTemporaryWindowInfoCreator creator) {
@@ -202,7 +214,9 @@ public class FPGrowthForPlacesLPMBuildingAlg implements LPMBuildingAlg {
             LPMTemporaryWindowInfo resTempInfo = creator
                     .createTempInfo(lpmTemporaryWindowInfo, lpmWithTemporaryInfo.get(lpmIds.get(i)).getSecond());
 
-            if (lpmWithTemporaryInfo.containsKey(resLpm)) { // if already in the models do nothing
+            // if the same lpm replaying the same events is already in the window do nothing
+            Pair<LocalProcessModel, List<Integer>> resOccurrence = getOccurrence(resLpm, resTempInfo);
+            if (lpmOccurrencesInWindow.contains(resOccurrence)) {
                 continue;
             }
 
@@ -210,9 +224,10 @@ public class FPGrowthForPlacesLPMBuildingAlg implements LPMBuildingAlg {
             if (lpmValidityChecker.checkValidity(resLpm, resTempInfo)) {
                 UUID mergedLPMId = UUID.randomUUID();
                 lpmWithTemporaryInfo.put(mergedLPMId, new Pair<>(resLpm, resTempInfo));
+                lpmOccurrencesInWindow.add(resOccurrence);
 
                 if (currIteration < lastIteration) { // do additional combinations if necessary
-                    addBranchCombinations(mergedLPMId, lpmIds, i + 1, lpmWithTemporaryInfo,
+                    addBranchCombinations(mergedLPMId, lpmIds, i + 1, lpmWithTemporaryInfo, lpmOccurrencesInWindow,
                             currIteration + 1, lastIteration, lpmValidityChecker, creator);
                 }
             }
