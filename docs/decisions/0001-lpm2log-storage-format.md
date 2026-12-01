@@ -59,6 +59,9 @@ Expected access patterns for the data currently are:
 - Random access read/write
 - Query-based read/write
 
+The concrete use cases the options are evaluated against are described in
+[Local Alignment Storage: Use Cases](../use-cases/local-alignment-storage.md).
+
 There also exist various ways one can align LPMs to an event log:
 
 - The occurrence must occur within a locality window
@@ -70,8 +73,8 @@ Taking these variations into consideration, we have two options regarding the st
 - The storage focuses on one variation
 - The storage includes occurrence lists for multiple (or all possible) variations
 
-> **Open question:** one file per variation (the variation recorded in the metadata), or one file with the variation
-> as an additional key or column? Each option below has to answer this.
+We choose the first: one storage holds the alignments of exactly one variation, which is recorded in its metadata.
+Alignments of different variations are kept in separate storages.
 
 ## Options Considered
 
@@ -190,11 +193,13 @@ result/
 └── alignments.json
 ```
 
-The alignment between the event log and the lpms is stored in a `json` file that contains an alignment between each pair
-of an lpm and trace. For each event, it is stored whether a synchronous move (t_x) or a move on log (<<) was performed.
-The event ids are used to denote the events in `log.xes` and the lpm ids are from the `lpms/` directory.
+The alignment between the event log and the lpms is stored in a `json` file that contains, for each pair of an lpm and
+trace, the move of every event in the trace: a synchronous move (t_x) if the event is part of at least one occurrence of
+the lpm, or a move on log (>>) otherwise. All occurrences of the lpm in the trace are thus merged into one mapping, and
+it is not stored which events belong to the same occurrence. The event ids are used to denote the events in `log.xes`
+and the lpm ids are from the `lpms/` directory.
 
-For each lpm, the concrete occurrence lists need to be reconstructed from the stored alignments.
+For each lpm, the concrete occurrence lists need to be reconstructed from the stored mappings.
 #### Example:
 
 **Input:**
@@ -397,6 +402,8 @@ $lpm2$: a -> b -> d
 - Events are multiplied for each alignment and LPM pair (as in Option C)
 - Additional LPM attributes need a second table
 - Needs a Parquet library in Java
+
+## Analysis
 
 ## Decision
 
