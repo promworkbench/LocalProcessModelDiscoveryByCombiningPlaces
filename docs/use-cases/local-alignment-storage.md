@@ -5,6 +5,8 @@ Log.
 
 - **Data unit**: local alignment
 - **Scale**: 1,000 LPMs × 1,000–10,000 local alignments each (~5–10M total)
+- **Variation**: one storage holds the local alignments of exactly one variation (e.g., gapped-2, local-4); alignments
+  of different variations are kept in separate storages
 
 ## Use Cases
 
@@ -83,6 +85,29 @@ Log.
 - **Performance target:** a few seconds per query, preferably less than a second
 - **Success criteria:** correct retrieval + within performance budget
 
+### UC-R7 - Full read
+
+- **Context:** you want to open a stored result, e.g., to show all LPMs with their alignments in the LPM Discovery
+  Result view, or to compute measures for all LPMs at once
+- **Operation:** read all LPMs together with all of their alignments
+- **Return:** every LPM ID with the full alignment content of each of its alignments
+- **Entry point:** none (whole storage)
+- **Access direction:** complete, sequential read
+- **Performance target:** less than a minute for the full scale (~5–10M alignments)
+- **Success criteria:** all stored alignments are read correctly + within performance budget
+
+### UC-R8 - Query by Trace (alignments of all LPMs in a trace)
+
+- **Context:** you want to inspect a single trace, e.g., to show it with all LPMs that occur in it overlaid on its
+  events, or to explain how the behavior in that trace is composed of LPMs
+- **Operation:** given a trace $t$, retrieve all alignments of all LPMs in $t$
+- **Return:** for each LPM that has alignments in $t$, its LPM ID with the full alignment content of each of those
+  alignments
+- **Entry point:** trace
+- **Access direction:** trace-centric (given a trace → the alignments of all LPMs in it)
+- **Performance target:** a few seconds per query, preferably less than a second
+- **Success criteria:** correct retrieval + within performance budget
+
 ### UC-W1 - Add a new LPM with all its alignments
 
 - **Context:** the initial discovery covered only a subset of all activities in the event log, and afterward new LPMs
@@ -118,3 +143,27 @@ Log.
 - **Performance target:** a few seconds per query, preferably less than a second
 - **Success:** updated alignments for the LPM in sync with the event log
 - **Note:** This might be too much of an ask and is probably 99% unnecessary feature
+
+### UC-W4 - Bulk write
+
+- **Context:** the discovery has just finished and produced the complete set of LPMs with all of their alignments,
+  which should be stored for later analysis or sharing
+- **Operation:** write all LPMs together with all of their alignments in one shot into a new, empty storage
+- **Result:** stored state contains exactly the given LPMs and their alignments
+- **Entry point:** none (whole storage)
+- **Access direction:** complete, sequential write
+- **Performance target:** less than a minute for the full scale (~5–10M alignments)
+- **Success criteria:** all LPMs + alignments durably stored + within performance budget; reading them back with UC-R7
+  returns the same content
+
+### UC-W5 - Delete an LPM
+
+- **Context:** after inspecting the discovered LPMs, some of them are not interesting (e.g., they are redundant or
+  have a low score) and should be removed from the stored result
+- **Operation:** delete a given LPM together with all of its alignments
+- **Result:** stored state no longer includes the LPM or any of its alignments
+- **Entry point:** LPM
+- **Access direction:** LPM-centric, delete
+- **Performance target:** a few seconds per operation, preferably less than a second
+- **Success criteria:** the LPM and its alignments are no longer returned by any query; the other LPMs and their
+  alignments are untouched
