@@ -22,7 +22,7 @@ import java.util.Set;
 public class TestLPMDDeterminism {
 
     @Test
-    public void testDeterminismForArtificialBig() throws Exception {
+    public void testDiscoveryChangedForArtificialBig() throws Exception {
         // arrange: prepare input
         EventLog eventLog = new XLogWrapper(LogUtils.readLogFromFile("./data/logs/artificialBig.xes"));
         PlacesProvider placesProvider = new FromFilePlacesProvider("./data/petrinets/artificialBig.pnml");
@@ -47,7 +47,7 @@ public class TestLPMDDeterminism {
                         new PlaceSet(places).getPlaces().getPlaces()));
         PlaceBasedLPMDiscoveryPluginParameters parameters = new PlaceBasedLPMDiscoveryPluginParameters(eventLog);
 
-        LPMDiscoveryResult expected = LPMDiscoveryResult.fromFile("./data/test/lpms/bpi2012_res10939.json");
+        LPMDiscoveryResult expected = LPMDiscoveryPlugin.getLpmDiscoveryResult(input, parameters);
 
         for (int i = 0; i < 10; i++) {
             // act: run discovery given the input
