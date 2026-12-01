@@ -11,8 +11,8 @@ Superseded by:
 
 ## Context
 
-We need to store _Local Process Models (LPMs) and their occurrence lists in an event log_. Event log sizes can vary, 
-but from the standard ones used for research in process mining, they go up to 1.GB. LPMs are usually small models 
+We need to store _Local Process Models (LPMs) and their occurrence lists in an event log_. Event log sizes can vary,
+but from the standard ones used for research in process mining, they go up to 1 GB. LPMs are usually small models
 covering on average up to five activities, but for a single event log tens of thousands can be discovered. 
 Moreover, LPMs can come with additional attributes about them, either computed from the occurrence lists or maybe 
 manual annotations.
@@ -27,6 +27,10 @@ If one wants to be future-proof, a pessimistic estimation for size could be even
 
 For now, we make an assumption that the event log is an XES file and the set of LPMs is in a zip, where each individual
 LPM is in a PNML format (the format can also be any of the other process model formats: BPMN, process tree, etc.).
+
+XES events have no unique identifier, so in this document an event is identified by its trace and position:
+`t<i>-e<j>` is the j-th event (1-based) of the i-th trace. LPMs are identified by their file name in `lpms/` without
+the extension.
 
 The directory tree of the input files is as follows:
 
@@ -65,6 +69,9 @@ There also exist various ways one can align LPMs to an event log:
 Taking these variations into consideration, we have two options regarding the storage:
 - The storage focuses on one variation
 - The storage includes occurrence lists for multiple (or all possible) variations
+
+> **Open question:** one file per variation (the variation recorded in the metadata), or one file with the variation
+> as an additional key or column? Each option below has to answer this.
 
 ## Options Considered
 
@@ -192,7 +199,8 @@ For each lpm, the concrete occurrence lists need to be reconstructed from the st
 
 **Input:**
 
-$L = \langle e1:a, e2:b, e3:a, e4:c, e5:d\rangle, \langle e6:a, e7:x, e8:d\rangle$ (file1)
+$L = \langle \text{t1-e1}:a, \text{t1-e2}:b, \text{t1-e3}:a, \text{t1-e4}:c, \text{t1-e5}:d\rangle, \langle \text{t2-e1}:a, \text{t2-e2}:x, \text{t2-e3}:d\rangle$
+(file1)
 
 $lpm1$: a -> d (file2)
 
@@ -244,8 +252,9 @@ Alignments in proposed file format:
 
 The reconstructed occurrence lists would be:
 
-- For $lpm1$: $\{\langle e1:a, e5:d \rangle,\langle e3:a, e5:d \rangle, \langle e6:a, e8:d \rangle\}$
-- For $lpm2$: $\{\langle e1:a, e2:b, e5:d \rangle\}$
+-
+For $lpm1$: $\{\langle \text{t1-e1}:a, \text{t1-e5}:d \rangle,\langle \text{t1-e3}:a, \text{t1-e5}:d \rangle, \langle \text{t2-e1}:a, \text{t2-e3}:d \rangle\}$
+- For $lpm2$: $\{\langle \text{t1-e1}:a, \text{t1-e2}:b, \text{t1-e5}:d \rangle\}$
 
 **Pros**
 - Alignments are directly available
@@ -284,12 +293,12 @@ The alignment between the event log and the lpms is stored in a `json` file that
 each pair of an lpm and trace. The event ids are used to denote the events in `log.xes` and the lpm ids are from the
 `lpms/` directory.
 
-For each lpm, the concrete occurrence are directly available.
+For each LPM, the occurrences are directly available.
 #### Example:
 
 **Input:**
 
-$L = \langle a, b, a, c, d\rangle, \langle a, x, d\rangle$
+$L = \langle \text{t1-e1}:a, \text{t1-e2}:b, \text{t1-e3}:a, \text{t1-e4}:c, \text{t1-e5}:d\rangle, \langle \text{t2-e1}:a, \text{t2-e2}:x, \text{t2-e3}:d\rangle$
 
 $lpm1$: a -> d
 
@@ -322,6 +331,72 @@ $lpm2$: a -> b -> d
 
 **Cons**
 - Events are multiplied for each alignment and LPM pair
+
+### Option D: Separate Occurrence Table in a Columnar Format (e.g., Parquet)
+
+The occurrence lists of Option C, stored as a table with one row per event per occurrence, next to a small metadata
+file:
+
+- lpm set info, event log info and variation in `meta.json`,
+- occurrence table in `occurrences.parquet` (or `occurrences.csv`)
+
+#### Output
+
+```ascii
+result/
+├── lpms/
+│   ├── lpm_1.pnml
+│   ├── lpm_2.pnml
+│   ├── ...
+│   ├── lpm_n.pnml
+├── log.xes
+├── meta.json
+└── occurrences.parquet
+```
+
+`meta.json` contains the same information as `meta` in Options B and C. Each row of `occurrences.parquet` says that
+the event `event` of trace `trace` is part of the occurrence `occurrence` of the LPM `lpm_id`, matched to the
+transition `transition`. The event and lpm ids are the same as in Options B and C.
+
+For each LPM, the occurrences are directly available by grouping the rows on `lpm_id` and `occurrence`.
+
+#### Example:
+
+**Input:**
+
+$L = \langle \text{t1-e1}:a, \text{t1-e2}:b, \text{t1-e3}:a, \text{t1-e4}:c, \text{t1-e5}:d\rangle, \langle \text{t2-e1}:a, \text{t2-e2}:x, \text{t2-e3}:d\rangle$
+
+$lpm1$: a -> d
+
+$lpm2$: a -> b -> d
+
+**Output:**
+
+| lpm_id | occurrence | trace | event | transition |
+|--------|------------|-------|-------|------------|
+| lpm1   | 1          | t1    | e1    | t_a        |
+| lpm1   | 1          | t1    | e5    | t_d        |
+| lpm1   | 2          | t1    | e3    | t_a        |
+| lpm1   | 2          | t1    | e5    | t_d        |
+| lpm1   | 3          | t2    | e1    | t_a        |
+| lpm1   | 3          | t2    | e3    | t_d        |
+| lpm2   | 1          | t1    | e1    | t_a        |
+| lpm2   | 1          | t1    | e2    | t_b        |
+| lpm2   | 1          | t1    | e5    | t_d        |
+
+**Pros**
+
+- Occurrence lists are directly available
+- Can be read and written row by row (streaming)
+- Columnar formats like Parquet compress well and can be queried directly (e.g., with SQL in DuckDB or with pandas),
+  without loading the whole file
+
+**Cons**
+
+- Not human-readable without tools (unless CSV is used, which gives up the compression and the query performance)
+- Events are multiplied for each alignment and LPM pair (as in Option C)
+- Additional LPM attributes need a second table
+- Needs a Parquet library in Java
 
 ## Decision
 
