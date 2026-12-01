@@ -1,4 +1,4 @@
-package org.processmining.placebasedlpmdiscovery.prom.plugins.mining.placediscovery;
+package org.processmining.placebasedlpmdiscovery.prom.plugins.mining.placesprovider;
 
 import org.deckfour.xes.model.XLog;
 import org.processmining.placebasedlpmdiscovery.model.logs.XLogWrapper;

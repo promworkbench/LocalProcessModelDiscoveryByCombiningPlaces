@@ -1,4 +1,4 @@
-package org.processmining.placebasedlpmdiscovery.prom.plugins.mining.placediscovery;
+package org.processmining.placebasedlpmdiscovery.prom.plugins.mining.placesprovider;
 
 import org.deckfour.uitopia.api.event.TaskListener;
 import org.deckfour.xes.extension.std.XConceptExtension;
@@ -38,7 +38,7 @@ public class PlaceDiscoveryPlugin {
     public static PlaceSet discover(UIPluginContext context, XLog log) {
         PlaceDiscoveryPluginParameters parameters = new PlaceDiscoveryPluginParameters();
         while (true) {
-            PlaceDiscoveryPanel panel = new PlaceDiscoveryPanel(parameters);
+            PlaceDiscoveryConfigurationPanel panel = new PlaceDiscoveryConfigurationPanel(parameters);
             TaskListener.InteractionResult result = context.showConfiguration("Place Discovery", panel);
             // the single-page configuration dialog returns CONTINUE (not FINISHED) when the user confirms
             if (result == TaskListener.InteractionResult.CANCEL) {
@@ -63,7 +63,7 @@ public class PlaceDiscoveryPlugin {
     public static PlaceSet discover(PluginContext context, XLog log, PlaceDiscoveryPluginParameters parameters) {
         PlaceSet places = new PlaceSet(parameters.getProvider().create(log, parameters).provide());
         try {
-            context.getFutureResult(0).setLabel("Places of " + logName(context, log) + " ("
+            context.getFutureResult(0).setLabel("Set of places discovered from " + logName(context, log) + " ("
                     + parameters.getProvider().describe(parameters) + ")");
         } catch (Throwable ignored) {
             // the label is only cosmetic, e.g. there is no future result when the plugin is called directly

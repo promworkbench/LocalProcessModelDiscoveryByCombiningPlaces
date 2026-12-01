@@ -1,4 +1,4 @@
-package org.processmining.placebasedlpmdiscovery.prom.plugins.mining.placediscovery;
+package org.processmining.placebasedlpmdiscovery.prom.plugins.mining.placesprovider;
 
 import org.processmining.lpms.discovery.DiscoveryParameters;
 import org.processmining.placebasedlpmdiscovery.prom.HeuristicWindowPlacesProvider;

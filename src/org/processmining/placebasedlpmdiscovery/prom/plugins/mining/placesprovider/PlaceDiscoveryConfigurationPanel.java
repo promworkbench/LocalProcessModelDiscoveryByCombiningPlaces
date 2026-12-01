@@ -1,4 +1,4 @@
-package org.processmining.placebasedlpmdiscovery.prom.plugins.mining.placediscovery;
+package org.processmining.placebasedlpmdiscovery.prom.plugins.mining.placesprovider;
 
 import com.fluxicon.slickerbox.components.NiceDoubleSlider;
 import com.fluxicon.slickerbox.components.NiceIntegerSlider;
@@ -16,7 +16,7 @@ import java.util.Arrays;
  * The configuration dialog of the {@link PlaceDiscoveryPlugin}. Only the settings used by the chosen provider are
  * shown: the thresholds only for the heuristic windows provider, the proximity for both window-based providers.
  */
-public class PlaceDiscoveryPanel extends ProMPropertiesPanel {
+public class PlaceDiscoveryConfigurationPanel extends ProMPropertiesPanel {
 
     private static final String TITLE = "Place Discovery";
 
@@ -26,7 +26,7 @@ public class PlaceDiscoveryPanel extends ProMPropertiesPanel {
     private final NiceDoubleSlider xorSlider;
     private final ProMTextField minSupportField;
 
-    public PlaceDiscoveryPanel(PlaceDiscoveryPluginParameters parameters) {
+    public PlaceDiscoveryConfigurationPanel(PlaceDiscoveryPluginParameters parameters) {
         super(TITLE);
         SlickerFactory factory = SlickerFactory.instance();
 
