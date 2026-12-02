@@ -168,6 +168,20 @@ The performance targets in the use cases apply to group S. For the other groups,
 - **Performance target:** a few seconds per query, preferably less than a second
 - **Success criteria:** correct retrieval + within performance budget
 
+### UC-R9 - Query by LPM Overlap (LPMs sharing events with an LPM)
+
+- **Context:** you want to find out how an LPM relates to the other LPMs, e.g., to detect redundant LPMs that describe
+  the same behavior, or LPMs that together describe a bigger part of the process. For this, you want to know which
+  other LPMs cover the same events as the given LPM.
+- **Operation:** given an LPM $X$, list the other LPMs that overlap with it
+  - An LPM overlaps with $X$ if there is an event that is covered both by $X$ and by the LPM
+- **Return:** set of overlapping LPM IDs, each with the number of shared events
+- **Entry point:** LPM
+- **Access direction:** LPM-centric, then event-centric (given an LPM → its covered events → the other LPMs covering
+  them)
+- **Performance target:** a few seconds per query, preferably less than a second
+- **Success criteria:** correct retrieval + within performance budget
+
 ### UC-W1 - Add a new LPM with all its alignments
 
 - **Context:** the initial discovery covered only a subset of all activities in the event log, and afterward new LPMs
