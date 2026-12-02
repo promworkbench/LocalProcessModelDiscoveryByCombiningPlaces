@@ -409,6 +409,93 @@ $lpm2$: a -> b -> d
 - Additional LPM attributes need a second table
 - Needs a Parquet library in Java
 
+### Option E: Occurrence Table in an Embedded Database (e.g., SQLite or DuckDB)
+
+The occurrence table of Option D, stored in a single embedded database file (e.g., SQLite or DuckDB) instead of a
+Parquet file, together with:
+
+- the metadata of `meta.json` in a `meta` table,
+- indexes that give direct access to the occurrences both by LPM and by event
+
+#### Output
+
+```ascii
+result/
+├── lpms/
+│   ├── lpm_1.pnml
+│   ├── lpm_2.pnml
+│   ├── ...
+│   ├── lpm_n.pnml
+├── log.xes
+└── alignments.db
+```
+
+`alignments.db` contains the following tables and indexes:
+
+```sql
+CREATE TABLE meta
+(
+  key   TEXT PRIMARY KEY, -- eventlog, lpm_set, variant
+  value TEXT
+);
+
+CREATE TABLE occurrences
+(
+  lpm_id     TEXT,
+  occurrence INTEGER,
+  trace      TEXT,
+  event      TEXT,
+  action     TEXT,
+  PRIMARY KEY (lpm_id, occurrence, event) -- access by LPM
+);
+
+CREATE INDEX occurrences_by_event
+  ON occurrences (trace, event, lpm_id); -- access by trace and event
+```
+
+Each row of `occurrences` has the same meaning as a row of `occurrences.parquet` in Option D. The event, lpm and action
+ids are the ones defined in the Input.
+
+#### Example:
+
+**Input:**
+
+$L = \langle \text{t1-e1}:a, \text{t1-e2}:b, \text{t1-e3}:a, \text{t1-e4}:c, \text{t1-e5}:d\rangle, \langle \text{t2-e1}:a, \text{t2-e2}:x, \text{t2-e3}:d\rangle$
+
+$lpm1$: a -> d
+
+$lpm2$: a -> b -> d
+
+**Output:** the table `occurrences` contains the same rows as the table in the example of Option D, and the table
+`meta` contains:
+
+| key      | value             |
+|----------|-------------------|
+| eventlog | name-id           |
+| lpm_set  | name-id           |
+| variant  | gapped-2, local-4 |
+
+**Pros**
+
+- Occurrence lists are directly available (as in Option D)
+- Rows can be inserted, updated and deleted in place, within transactions, without rewriting the file
+- The indexes give fast access both by LPM and by event or trace, and queries combining both directions (e.g., which
+  LPMs share events with a given LPM) can be answered with SQL
+- Aggregates (e.g., the number of occurrences or traces per LPM) can be computed with SQL without reading all rows
+  into the application
+- A single file, which is easy to share; SQLite has a mature JDBC driver that runs on Java 8
+
+**Cons**
+
+- Not human-readable without tools
+- Events are multiplied for each alignment and LPM pair (as in Options C and D)
+- Each index stores a copy of its columns, so the file is larger than the Parquet file of Option D; SQLite stores rows,
+  not columns, so it also compresses less and scans the whole table more slowly
+- DuckDB stores columns and compresses better, but whether its JDBC driver runs on Java 8 is not verified, and its file
+  format compatibility across versions has to be checked
+- The JDBC drivers contain native libraries, which have to be available for every platform ProM runs on
+- Only one process can write to the file at a time
+
 ## Analysis
 
 ## Decision
