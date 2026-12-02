@@ -8,6 +8,16 @@ Log.
 - **Variation**: one storage holds the local alignments of exactly one variation (e.g., gapped-2, local-4); alignments
   of different variations are kept in separate storages
 
+## Terms
+
+- **Activity:** the name of an event in the event log (`concept:name`)
+- **Event:** one execution of an activity in the event log, identified by (trace ID, position in trace)
+- **Action:** an element of an LPM that can be matched to an event, independent of the modelling language of the LPM,
+  e.g., a visible transition in a Petri net, a leaf in a process tree, or a task in BPMN. Silent elements (e.g.,
+  τ-transitions, τ-leaves, gateways) are not actions, since they are never matched to an event.
+  - Each action has a label, which is the activity it represents. Several actions of the same LPM may have the same
+    label, so an action is identified by an ID that is unique within its LPM, not by its label.
+
 ## Use Cases
 
 ### UC-R1 - Query by LPM (full retrieval)
@@ -27,15 +37,14 @@ Log.
   that activity by which LPMs is covered. For example, events in the same context will be mostly covered by one subset
   of LPMs while events from a different context will be covered by a different subset of LPMs.
 - **Operation:** given an activity $a$, for each event of $a$ in the event log, list the LPMs that cover it
-    - An LPM covers an event if there exists a local alignment for which the event is mapped to a transition in the
-      model
-- **Return:** grouped by individual event → set of covering LPM IDs (LPM identity only; transition not needed)
-- **Entry point:** action
+  - An LPM covers an event if there exists a local alignment for which the event is mapped to an action of the LPM
+- **Return:** grouped by individual event → set of covering LPM IDs
+- **Entry point:** activity
 - **Access direction:** activity/event-centric (given an activity/event → covering LPMs)
 - **Performance target:** a few seconds per query, preferably less than a second
 - **Success criteria:** correct retrieval + within performance budget
 
-### UC-R3 - Query by LPM Action Element (e.g., transition)
+### UC-R3 - Query by LPM Action
 
 - **Context:** for a specific action in an example LPM, you might be interested in some event attribute distribution
   based on all the events from that action covered by the given LPM. For example, what is the distribution of the amount
@@ -53,9 +62,8 @@ Log.
 - **Context:** you want to find an explanation or analyze the contexts in which an event occurs. For this, you want to
   know by which LPMs is the event covered.
 - **Operation:** given an event $e$, list the LPMs that cover it
-    - An LPM covers an event if there exists a local alignment for which the event is mapped to a transition in the
-      model
-- **Return:** set of covering LPM IDs (LPM identity only; transition not needed)
+  - An LPM covers an event if there exists a local alignment for which the event is mapped to an action of the LPM
+- **Return:** set of covering LPM IDs
 - **Entry point:** event
 - **Access direction:** event-centric (given an event → covering LPMs)
 - **Performance target:** a few seconds per query, preferably less than a second

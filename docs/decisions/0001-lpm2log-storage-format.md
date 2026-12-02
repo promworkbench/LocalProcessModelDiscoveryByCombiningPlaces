@@ -32,6 +32,11 @@ XES events have no unique identifier, so in this document an event is identified
 `t<i>-e<j>` is the j-th event (1-based) of the i-th trace. LPMs are identified by their file name in `lpms/` without
 the extension.
 
+An event that is part of an occurrence is matched to an _action_ of the LPM: the element of the LPM that can be matched
+to an event, independent of the modelling language (a visible transition in a Petri net, a leaf in a process tree, a
+task in BPMN). Since several actions of an LPM may have the same label, an action is identified by its id within the
+LPM, not by its label. In the examples below, the LPMs are Petri nets and `t_x` is the id of a transition.
+
 The directory tree of the input files is as follows:
 
 ```ascii
@@ -194,10 +199,11 @@ result/
 ```
 
 The alignment between the event log and the lpms is stored in a `json` file that contains, for each pair of an lpm and
-trace, the move of every event in the trace: a synchronous move (t_x) if the event is part of at least one occurrence of
-the lpm, or a move on log (>>) otherwise. All occurrences of the lpm in the trace are thus merged into one mapping, and
-it is not stored which events belong to the same occurrence. The event ids are used to denote the events in `log.xes`
-and the lpm ids are from the `lpms/` directory.
+trace, the move of every event in the trace: a synchronous move to the matched action t_x if the event is part of at
+least one occurrence of the lpm, or a move on log (>>) otherwise. All occurrences of the lpm in the trace are thus
+merged
+into one mapping, and it is not stored which events belong to the same occurrence. The event ids are used to denote the
+events in `log.xes` and the lpm ids are from the `lpms/` directory.
 
 For each lpm, the concrete occurrence lists need to be reconstructed from the stored mappings.
 #### Example:
@@ -361,7 +367,7 @@ result/
 
 `meta.json` contains the same information as `meta` in Options B and C. Each row of `occurrences.parquet` says that
 the event `event` of trace `trace` is part of the occurrence `occurrence` of the LPM `lpm_id`, matched to the
-transition `transition`. The event and lpm ids are the same as in Options B and C.
+action `action`. The event, lpm and action ids are the ones defined in the Input.
 
 For each LPM, the occurrences are directly available by grouping the rows on `lpm_id` and `occurrence`.
 
@@ -377,17 +383,17 @@ $lpm2$: a -> b -> d
 
 **Output:**
 
-| lpm_id | occurrence | trace | event | transition |
-|--------|------------|-------|-------|------------|
-| lpm1   | 1          | t1    | e1    | t_a        |
-| lpm1   | 1          | t1    | e5    | t_d        |
-| lpm1   | 2          | t1    | e3    | t_a        |
-| lpm1   | 2          | t1    | e5    | t_d        |
-| lpm1   | 3          | t2    | e1    | t_a        |
-| lpm1   | 3          | t2    | e3    | t_d        |
-| lpm2   | 1          | t1    | e1    | t_a        |
-| lpm2   | 1          | t1    | e2    | t_b        |
-| lpm2   | 1          | t1    | e5    | t_d        |
+| lpm_id | occurrence | trace | event | action |
+|--------|------------|-------|-------|--------|
+| lpm1   | 1          | t1    | e1    | t_a    |
+| lpm1   | 1          | t1    | e5    | t_d    |
+| lpm1   | 2          | t1    | e3    | t_a    |
+| lpm1   | 2          | t1    | e5    | t_d    |
+| lpm1   | 3          | t2    | e1    | t_a    |
+| lpm1   | 3          | t2    | e3    | t_d    |
+| lpm2   | 1          | t1    | e1    | t_a    |
+| lpm2   | 1          | t1    | e2    | t_b    |
+| lpm2   | 1          | t1    | e5    | t_d    |
 
 **Pros**
 
