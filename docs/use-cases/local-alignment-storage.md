@@ -7,6 +7,8 @@ Log.
 - **Scale**: 1,000 LPMs × 1,000–10,000 local alignments each (~5–10M total)
 - **Variation**: one storage holds the local alignments of exactly one variation (e.g., gapped-2, local-4); alignments
   of different variations are kept in separate storages
+- **Event log**: the event log is not part of the storage; the storage only references it (e.g., by name or ID), and
+  use cases that need event data, such as activities or attribute values, read it from the referenced event log
 
 ## Terms
 
@@ -17,6 +19,18 @@ Log.
   τ-transitions, τ-leaves, gateways) are not actions, since they are never matched to an event.
   - Each action has a label, which is the activity it represents. Several actions of the same LPM may have the same
     label, so an action is identified by an ID that is unique within its LPM, not by its label.
+- **Local alignment:** an alignment of an LPM with a part of a trace, consisting of
+  - synchronous moves: an event matched to an action of the LPM,
+  - moves on log: an event that is skipped; where these are allowed (e.g., none, or a bounded gap between matched
+    events) is determined by the variation,
+  - moves on model are not allowed, i.e., every action executed in the alignment is matched to an event.
+
+  If several local alignments are optimal for the same part of a trace (ties), all of them are stored. For example, for
+  the LPM $a \rightarrow d$ and the trace $\langle a, b, a, c, d \rangle$, both the alignment matching the first $a$
+  and the one matching the second $a$ are stored.
+- **Full alignment content:** since moves on model are not allowed, a local alignment is fully described by its trace
+  and the (event, action) pairs of its synchronous moves; its moves on log follow from the events in between and the
+  event log.
 
 ## Use Cases
 
