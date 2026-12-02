@@ -498,6 +498,127 @@ $lpm2$: a -> b -> d
 
 ## Analysis
 
+The options are evaluated against the use cases in
+[Local Alignment Storage: Use Cases](../use-cases/local-alignment-storage.md) and against non-functional criteria.
+The evaluation is based on reasoning about how each option can access the data, not on measurements; the estimates
+should be confirmed with a benchmark.
+
+### Assumptions
+
+- The event log is only referenced, also in the options whose output contains `log.xes`. Use cases that need event
+  data (UC-R2 needs the events of an activity) get it from the event log loaded by the caller.
+- The trace, event, LPM and action ids are stored as integers; `t<i>-e<j>`, `lpm1` and `t_a` are only the notation of
+  this document.
+- A local alignment has about 4 synchronous moves on average (LPMs cover up to five activities), i.e., about 4 events.
+- A query on a file reads the file; there is no in-memory index built beforehand by the application. Otherwise, every
+  option reduces to "read everything, then query in memory", which the use cases explicitly try to avoid.
+- The options are rated in the following variants:
+  - **A**: as described; the coverage queries (UC-R2, UC-R4, UC-R6, UC-R9) assume the annotated event log is loaded,
+    since it is the event log itself
+  - **B**: as described
+  - **C**: as described, but with the matched action stored for every event (e.g., `[["t1-e1", "t_a"], ...]`); without
+    it, C does not store the full alignment content, and the action of an event can only be derived when no two
+    actions of the LPM have the same label
+  - **D**: Parquet sorted by `lpm_id`, `trace`, `occurrence`, compressed with ZSTD, one file per write batch, and
+    deleted LPMs listed in `meta.json` (filtered out when reading, removed when the files are compacted)
+  - **D′**: D, plus a second copy of the table sorted by `trace`, `event`
+  - **E-SQLite**: Option E in SQLite, with `occurrences` as a `WITHOUT ROWID` table (stored in primary key order)
+  - **E-DuckDB**: Option E in DuckDB, rows inserted in `lpm_id` order
+
+### Ratings
+
+Each cell rates an option for the groups S / M / L of the [scale](../use-cases/local-alignment-storage.md#scale), with
+the targets of that group:
+
+- ✓: meets the target
+- ~: works, but meets the target only at the low end of the group (e.g., because it needs a full scan or a rewrite)
+- ✗: misses the target, or cannot return the correct result
+
+### Use Cases
+
+| Use case                             | A                                | B                                  | C                           | D                                      | D′                                      | E-SQLite                       | E-DuckDB                               |
+|--------------------------------------|----------------------------------|------------------------------------|-----------------------------|----------------------------------------|-----------------------------------------|--------------------------------|----------------------------------------|
+| **R1** alignments of an LPM          | ✗ ✗ ✗ not stored              | ✗ ✗ ✗ ties merged               | ~ ✗ ✗ parse until the LPM | ✓ ✓ ✓ skips to the LPM's row groups | ✓ ✓ ✓ as D                           | ✓ ✓ ✓ primary key range     | ✓ ✓ ✓ skips to the LPM's row groups |
+| **R2** LPMs per event of an activity | ✓ ~ ✗ stored per event         | ✗ ✗ ✗ full parse of a huge file | ~ ✗ ✗ full parse          | ~ ✗ ✗ full scan of 3 columns         | ~ ~ ✗ skips only for rare activities   | ✓ ~ ~ index lookup per event  | ~ ✗ ✗ full scan (join)               |
+| **R3** events of an LPM action       | ✗ ✗ ✗ actions not stored      | ✗ ✗ ✗ full parse of a huge file | ~ ✗ ✗ parse until the LPM | ✓ ✓ ✓ skips to the LPM's row groups | ✓ ✓ ✓ as D                           | ✓ ✓ ✓ primary key range     | ✓ ✓ ✓ skips to the LPM's row groups |
+| **R4** LPMs of an event              | ✓ ~ ✗ stored per event         | ✗ ✗ ✗ full parse of a huge file | ~ ✗ ✗ full parse          | ~ ✗ ✗ full scan of 3 columns         | ✓ ✓ ✓ skips to the event's row group | ✓ ✓ ✓ event index           | ✓ ✓ ~ event index (to verify)        |
+| **R5** LPMs by occurrence support    | ✗ ✗ ✗ not stored              | ✗ ✗ ✗ ties merged               | ~ ✗ ✗ full parse          | ✓ ✓ ~ scan of 2 compressed columns   | ✓ ✓ ~ as D                            | ~ ✗ ✗ full scan of rows      | ✓ ✓ ~ scan of 2 compressed columns   |
+| **R6** LPMs by trace support         | ✓ ~ ✗ from the loaded log      | ✗ ✗ ✗ full parse of a huge file | ~ ✗ ✗ full parse          | ✓ ✓ ~ scan of 2 compressed columns   | ✓ ✓ ~ as D                            | ~ ✗ ✗ full scan of rows      | ✓ ✓ ~ scan of 2 compressed columns   |
+| **R7** full read                     | ✗ ✗ ✗ not stored              | ✗ ✗ ✗ ties merged               | ✓ ~ ~ streaming parse      | ✓ ✓ ✓ streams row groups            | ✓ ✓ ✓ as D                           | ✓ ~ ✓ full scan of rows      | ✓ ✓ ✓ full scan                     |
+| **R8** alignments in a trace         | ✗ ✗ ✗ not stored              | ✗ ✗ ✗ ties merged               | ~ ✗ ✗ full parse          | ~ ✗ ✗ full scan                      | ✓ ✓ ✓ skips to the trace's row group | ✓ ✓ ✓ event index           | ✓ ✓ ~ event index (to verify)        |
+| **R9** LPMs overlapping an LPM       | ✓ ~ ✗ from the loaded log      | ✗ ✗ ✗ full parse of a huge file | ~ ✗ ✗ full parse          | ~ ✗ ✗ full scan (join)               | ~ ~ ✗ near-full scan of the copy       | ✓ ~ ~ index lookup per event  | ~ ✗ ✗ full scan (join)               |
+| **W1** add an LPM                    | ✗ ✗ ✗ rewrite of the log      | ✗ ✗ ✗ rewrite of a huge file    | ~ ✗ ✗ rewrite of the file | ✓ ✓ ✓ new file                      | ✓ ✓ ✓ two new files                  | ✓ ✓ ~ insert, index updates  | ✓ ✓ ~ insert, index updates          |
+| **W2** add alignments to an LPM      | ✗ ✗ ✗ rewrite of the log      | ✗ ✗ ✗ rewrite of a huge file    | ~ ✗ ✗ rewrite of the file | ✓ ✓ ✓ new file                      | ✓ ✓ ✓ two new files                  | ✓ ✓ ~ insert, index updates  | ✓ ✓ ~ insert, index updates          |
+| **W3** reconcile with a changed log  | ✗ ✗ ✗ rewrite of the log      | ✗ ✗ ✗ rewrite of a huge file    | ~ ✗ ✗ rewrite of the file | ~ ✗ ✗ rewrite of all files           | ~ ✗ ✗ rewrite of all files            | ✓ ✓ ~ update via event index | ✓ ~ ~ update (to verify)              |
+| **W4** bulk write                    | ✗ ✗ ✗ cannot store alignments | ✗ ✗ ✗ cannot store ties         | ✓ ~ ~ streaming write      | ✓ ✓ ✓ streams row groups            | ✓ ✓ ~ second copy needs a full sort   | ✓ ~ ~ index build             | ✓ ✓ ~ index build                    |
+| **W5** delete an LPM                 | ✗ ✗ ✗ rewrite of the log      | ✗ ✗ ✗ rewrite of a huge file    | ~ ✗ ✗ rewrite of the file | ✓ ✓ ✓ listed as deleted             | ✓ ✓ ✓ as D                           | ✓ ✓ ~ delete, index updates  | ✓ ✓ ~ delete, index updates          |
+
+### Notes
+
+- **Ties (A, B):** A stores, per event, only which LPMs cover it, and B merges all alignments of an LPM in a trace into
+  one mapping. Neither can return the individual (tied) alignments, so both fail every use case that needs them (UC-R1,
+  UC-R5, UC-R7, UC-R8, UC-W4). The coverage use cases (UC-R2, UC-R4, UC-R6, UC-R9) do not need individual
+  alignments: A answers them directly once the annotated log is loaded, but the per-event lists of LPM ids grow with
+  the number of LPMs, so the loaded log does not scale beyond S. B stores an entry for every pair of an LPM and an
+  event, i.e., the event log once per LPM, which makes the file too large to parse within the targets even at S.
+- **Full parse (B, C):** a JSON file cannot be read partially, so every query parses it up to the data it needs, or
+  completely. This only meets the targets for small files, and every write rewrites the file.
+- **Event-centric queries (UC-R2, UC-R4, UC-R8, UC-R9):** these decide between D and E. A table sorted by LPM, as in
+  D, cannot skip any data when looking for an event, so these queries scan the whole table. D′ solves this by storing
+  the data twice, E by an index. UC-R2 and UC-R9 look up many events at once (all events of an activity, all events
+  covered by an LPM), which are spread over the whole event log; for frequent activities and large LPMs, they touch a
+  large part of the data in every option.
+- **Aggregates (UC-R5, UC-R6):** in a columnar format, the counts per LPM only read two compressed columns, of which
+  `lpm_id` compresses to almost nothing when sorted. SQLite has to read all rows. Any option can also store the counts
+  per LPM (in `meta.json`, a table, or the JSON file), which makes these queries trivial, but then the counts have to be
+  kept up to date by every write, which is easiest with transactions (E).
+- **Writes (UC-W1, UC-W2, UC-W5):** D handles them without in-place updates by writing a new file per batch and
+  listing deleted LPMs in `meta.json`. The price is that the number of files grows, which slows down reading, so the
+  files have to be compacted (rewritten) from time to time. E updates in place, but every insert and delete also
+  updates the indexes, which slows down at L.
+- **UC-W3** can only be done in place in E; all other options rewrite the stored data. Since UC-W3 is marked as
+  probably unnecessary, it should not weigh much.
+- **DuckDB indexes:** whether DuckDB uses its index for the lookups in UC-R4 and UC-R8, and how its updates of indexed
+  columns behave (UC-W3), has to be verified. For joins over many events (UC-R2, UC-R9), it is assumed to scan the
+  table, as D does.
+
+### Non-functional Criteria
+
+| Criterion                                  | A                                              | B                           | C                           | D                                                                                        | D′                        | E-SQLite                         | E-DuckDB                                      |
+|--------------------------------------------|------------------------------------------------|-----------------------------|-----------------------------|------------------------------------------------------------------------------------------|---------------------------|----------------------------------|-----------------------------------------------|
+| Human-readable                             | ✓ (XML)                                       | ✓                          | ✓                          | ✗ (✓ as CSV, without compression)                                                      | ✗                        | ✗                               | ✗                                            |
+| Stores the full alignment content and ties | ✗                                             | ✗                          | ✓ (with actions)           | ✓                                                                                       | ✓                        | ✓                               | ✓                                            |
+| Size per alignment (rough estimate)        | ≤ 40 B, on top of the log                      | ~15 B per (LPM, event)      | ~100 B                      | ~10–20 B                                                                                 | ~20–40 B                  | ~100–150 B                       | ~50 B                                         |
+| Size at S (rough estimate)                 | ≤ 4 GB + log                                   | 1.5–150 GB                  | 0.1–10 GB                   | 10 MB–2 GB                                                                               | 20 MB–4 GB                | 0.1–15 GB                        | 50 MB–5 GB                                    |
+| Size at L (rough estimate)                 | ≤ 4 TB + log                                   | 15–150 TB                   | 0.1–10 TB                   | 10 GB–2 TB                                                                               | 20 GB–4 TB                | 0.1–15 TB                        | 50 GB–5 TB                                    |
+| Streaming read and write                   | ~ (OpenXES loads the whole log)                | ~ (streaming JSON parser)   | ~ (streaming JSON parser)   | ✓ (row groups)                                                                          | ✓                        | ✓ (cursors)                     | ✓                                            |
+| Files for the alignments                   | 1 (the annotated log)                          | 1                           | 1                           | `meta.json` + 1 per write batch                                                          | `meta.json` + 2 per batch | 1                                | 1                                             |
+| Java 8                                     | ✓ OpenXES (used by ProM)                      | ✓ Jackson, Gson            | ✓ Jackson, Gson            | ~ parquet-java, needs Hadoop libraries; Java 8 support of current versions to be checked | ~ as D                    | ✓ sqlite-jdbc (Xerial)          | ? duckdb_jdbc, Java 8 support not verified    |
+| Python                                     | ✓ pm4py                                       | ✓ json (standard library)  | ✓ json (standard library)  | ✓ pyarrow, pandas, Polars, DuckDB                                                       | ✓ as D                   | ✓ sqlite3 (standard library)    | ✓ duckdb                                     |
+| Rust                                       | ✓ process_mining                              | ✓ serde_json               | ✓ serde_json               | ✓ parquet (arrow-rs), Polars                                                            | ✓ as D                   | ✓ rusqlite                      | ✓ duckdb                                     |
+| Native libraries needed in Java            | no                                             | no                          | no                          | no (some compression codecs may need them)                                               | as D                      | yes, bundled per platform        | yes, bundled per platform                     |
+| Readable by other tools                    | ✓ process mining tools (ignore the attribute) | ~ any JSON tool, own schema | ~ any JSON tool, own schema | ✓ pandas, R, Spark, Polars, DuckDB                                                      | ✓ as D                   | ✓ any SQLite client             | ~ DuckDB only                                 |
+| Format stability                           | ✓ XES (IEEE 1849) standard, own attribute     | ~ own schema                | ~ own schema                | ✓ Apache Parquet, open standard                                                         | ✓ as D                   | ✓ stable file format since 2004 | ~ compatibility across versions to be checked |
+
+The sizes assume about 4 events per alignment and the alignment counts of the groups (S: 1M–100M, L: 1B–100B); for
+B, they are based on the number of LPMs times the number of events.
+
+### Summary
+
+- **A and B drop out:** neither stores the individual alignments, so neither can return the tied alignments that are
+  kept by definition. A is still a useful *view* for the coverage queries, which can be exported from any other
+  option.
+- **C** works only at the low end of S: every query is a full parse and every write a rewrite. It remains useful as a
+  human-readable export.
+- **D** is the best fit for the LPM-centric queries, the aggregates, the full read and write, the size, and the use from
+  Python and Rust. Its weakness is the event-centric queries (UC-R2, UC-R4, UC-R8, UC-R9), which scan the whole table,
+  and the Java 8 support of its library.
+- **D′** fixes UC-R4 and UC-R8 by storing the data twice, but not UC-R2 and UC-R9.
+- **E-SQLite** is the best fit for the event-centric point queries and all writes, and has the best Java 8 support. Its
+  weaknesses are the aggregates, the full scans, and the size, which is about ten times that of D.
+- **E-DuckDB** combines the columnar strengths of D with indexes and in-place writes, but its index behavior and its
+  Java 8 support are not verified.
+
 ## Decision
 
 <!-- To be filled in once review is complete. -->
