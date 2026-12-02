@@ -4,7 +4,8 @@ The purpose of the following use cases is to evaluate Local Alignment storage fo
 Log.
 
 - **Data unit**: local alignment
-- **Scale**: 1,000 LPMs × 1,000–10,000 local alignments each (~5–10M total)
+- **Scale**: 9 combinations of the number of LPMs and the size of the event log, grouped into S, M and L (see
+  [Scale](#scale))
 - **Variation**: one storage holds the local alignments of exactly one variation (e.g., gapped-2, local-4); alignments
   of different variations are kept in separate storages
 - **Event log**: the event log is not part of the storage; the storage only references it (e.g., by name or ID), and
@@ -32,18 +33,55 @@ Log.
   and the (event, action) pairs of its synchronous moves; its moves on log follow from the events in between and the
   event log.
 
+## Scale
+
+The scale is determined by two dimensions, each with three sizes:
+
+| Size | Number of LPMs | Event log (events) | Example event logs                               |
+|------|----------------|--------------------|--------------------------------------------------|
+| 1    | 1,000          | 0.1–1M             | BPI Challenge 2012, Road Traffic Fine Management |
+| 2    | 10,000         | 1–10M              | BPI Challenge 2017, BPI Challenge 2019           |
+| 3    | 100,000        | 10–100M            | industrial event logs                            |
+
+The number of local alignments of an LPM grows with the size of the event log. We assume 1,000–10,000 local alignments
+per LPM for an event log of size 1, and ten times more for each next size (ties included). The total number of local
+alignments of a combination is then the number of LPMs times the number of local alignments per LPM:
+
+| LPMs \ Event log | 0.1–1M events   | 1–10M events    | 10–100M events  |
+|------------------|-----------------|-----------------|-----------------|
+| **1,000**        | **S**: 1M–10M   | **S**: 10M–100M | **M**: 100M–1B  |
+| **10,000**       | **S**: 10M–100M | **M**: 100M–1B  | **L**: 1B–10B   |
+| **100,000**      | **M**: 100M–1B  | **L**: 1B–10B   | **L**: 10B–100B |
+
+The combinations are grouped by their total number of local alignments:
+
+- **S** (up to 100M local alignments): 1,000 LPMs with an event log of size 1 or 2, and 10,000 LPMs with an event log
+  of size 1
+- **M** (100M–1B local alignments): 1,000 LPMs with an event log of size 3, 10,000 LPMs with an event log of size 2,
+  and 100,000 LPMs with an event log of size 1
+- **L** (more than 1B local alignments): 10,000 LPMs with an event log of size 3, and 100,000 LPMs with an event log of
+  size 2 or 3
+
+The performance targets in the use cases apply to group S. For the other groups, they are relaxed as follows:
+
+| Group | Queries and single-LPM writes (all except UC-R7, UC-W4) | Whole-storage operations (UC-R7, UC-W4)              |
+|-------|---------------------------------------------------------|------------------------------------------------------|
+| S     | as stated in the use case                               | as stated in the use case                            |
+| M     | a few seconds                                           | less than an hour                                    |
+| L     | less than a minute                                      | possible without loading the whole storage in memory |
+
 ## Use Cases
 
 ### UC-R1 - Query by LPM (full retrieval)
 
 - **Context:** you want to compute support, coverage, or any other measure for an LPM so you need to access its
   alignments
-- **Operation**: retrieve all alignments belonging to a given LPM
-- **Return**: full alignment content for each matching alignment
+- **Operation:** retrieve all alignments belonging to a given LPM
+- **Return:** full alignment content for each matching alignment
 - **Entry point:** LPM
 - **Access direction:** LPM-centric (given an LPM → its alignments)
-- **Performance target**: a few seconds per query, preferably less than a second
-- **Success criteria**: correct retrieval + within performance budget
+- **Performance target:** a few seconds per query, preferably less than a second
+- **Success criteria:** correct retrieval + within performance budget
 
 ### UC-R2 - Query by Activity grouped by Events (set of LPMs per event)
 
@@ -88,7 +126,7 @@ Log.
 - **Context:** you are not interested in all LPMs, but only those with support above $100$. You don't want to read all
   LPMs and then filter the ones that satisfy this requirement.
 - **Operation:** given a support threshold $sup$, list the LPMs that satisfy it
-    - An LPM satisfies the threshold if it has more than $sup$ alignments
+  - An LPM satisfies the threshold if it has more than $sup$ alignments
 - **Return:** set of LPM IDs
 - **Entry point:** threshold
 - **Access direction:** LPM-centric
@@ -100,7 +138,7 @@ Log.
 - **Context:** you are not interested in all LPMs, but only those who occur in more than a $100$ traces. You don't want
   to read all LPMs and then filter the ones that satisfy this requirement.
 - **Operation:** given a support threshold $sup$, list the LPMs that satisfy it
-    - An LPM satisfies the threshold if it has alignments with more than $sup$ traces
+  - An LPM satisfies the threshold if it has alignments with more than $sup$ traces
 - **Return:** set of LPM IDs
 - **Entry point:** threshold
 - **Access direction:** LPM-centric
@@ -115,7 +153,7 @@ Log.
 - **Return:** every LPM ID with the full alignment content of each of its alignments
 - **Entry point:** none (whole storage)
 - **Access direction:** complete, sequential read
-- **Performance target:** less than a minute for the full scale (~5–10M alignments)
+- **Performance target:** a few minutes for group S (see [Scale](#scale))
 - **Success criteria:** all stored alignments are read correctly + within performance budget
 
 ### UC-R8 - Query by Trace (alignments of all LPMs in a trace)
@@ -138,7 +176,7 @@ Log.
 - **Result:** stored state now includes the new LPM and its alignments
 - **Entry point:** LPM
 - **Access direction:** LPM-centric, write
-- **Performance target:** a few seconds per query, preferably less than a second
+- **Performance target:** a few seconds per operation, preferably less than a second
 - **Success criteria:** new LPM + alignments durably stored; existing data untouched
 
 ### UC-W2 - Update an existing LPM with new alignments
@@ -147,23 +185,24 @@ Log.
   reference this new material. Existing traces/events are unchanged, so prior alignments and their (trace ID, position)
   locators stay valid.
 - **Operation:** add a batch of new alignments to an LPM that is already stored
-- **Result:** stored state now includes the new LPM and its alignments
+- **Result:** stored state now includes the new alignments of the existing LPM
 - **Entry point:** LPM
 - **Access direction:** LPM-centric, update
-- **Performance target:** a few seconds per query, preferably less than a second
-- **Success:** new alignments associated with the existing LPM; retrievable together with prior alignments via UC1
+- **Performance target:** a few seconds per operation, preferably less than a second
+- **Success criteria:** new alignments associated with the existing LPM; retrievable together with prior
+  alignments via UC-R1
 
 ### UC-W3 - Update an existing LPM and existing alignments
 
 - **Context:** existing traces/events in the source log change, not just grow; some already-stored alignments may
-  reference stale or shifted event locations, and the (trace ID, position) locators UC3 relies on may no longer point
+  reference stale or shifted event locations, and the (trace ID, position) locators UC-R3 relies on may no longer point
   where they did
 - **Operation:** reconcile stored alignments when the source log's existing material changes
 - **Result:** stored state now is in sync with the updated event log
 - **Entry point:** LPM + alignment
 - **Access direction:** LPM/alignment-centric, update
-- **Performance target:** a few seconds per query, preferably less than a second
-- **Success:** updated alignments for the LPM in sync with the event log
+- **Performance target:** a few seconds per operation, preferably less than a second
+- **Success criteria:** updated alignments for the LPM in sync with the event log
 - **Note:** This might be too much of an ask and is probably 99% unnecessary feature
 
 ### UC-W4 - Bulk write
@@ -174,7 +213,7 @@ Log.
 - **Result:** stored state contains exactly the given LPMs and their alignments
 - **Entry point:** none (whole storage)
 - **Access direction:** complete, sequential write
-- **Performance target:** less than a minute for the full scale (~5–10M alignments)
+- **Performance target:** a few minutes for group S (see [Scale](#scale))
 - **Success criteria:** all LPMs + alignments durably stored + within performance budget; reading them back with UC-R7
   returns the same content
 
