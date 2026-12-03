@@ -623,21 +623,21 @@ the targets of that group:
 
 ### Non-functional Criteria
 
-| Criterion                                  | A                                              | B                           | C                           | D                                                                             | D′                        | E-SQLite                         | E-DuckDB                                      |
-|--------------------------------------------|------------------------------------------------|-----------------------------|-----------------------------|-------------------------------------------------------------------------------|---------------------------|----------------------------------|-----------------------------------------------|
-| Human-readable                             | ✓ (XML)                                       | ✓                          | ✓                          | ✗ (✓ as CSV, without compression)                                           | ✗                        | ✗                               | ✗                                            |
-| Stores the full alignment content and ties | ✗                                             | ✗                          | ✓                          | ✓                                                                            | ✓                        | ✓                               | ✓                                            |
-| Size per alignment (rough estimate)        | ≤ 140 B (≤ 40 B compact), on top of the log    | ~15 B per (LPM, event)      | ~100 B                      | ~10–20 B                                                                      | ~20–40 B                  | ~100–150 B                       | ~50 B                                         |
-| Size at S (rough estimate)                 | ≤ 14 GB (≤ 4 GB compact) + log                 | 1.5–150 GB                  | 0.1–10 GB                   | 10 MB–2 GB                                                                    | 20 MB–4 GB                | 0.1–15 GB                        | 50 MB–5 GB                                    |
-| Size at L (rough estimate)                 | ≤ 14 TB (≤ 4 TB compact) + log                 | 1.5–150 TB                  | 0.1–10 TB                   | 10 GB–2 TB                                                                    | 20 GB–4 TB                | 0.1–15 TB                        | 50 GB–5 TB                                    |
-| Streaming read and write                   | ~ (OpenXES loads the whole log)                | ~ (streaming JSON parser)   | ~ (streaming JSON parser)   | ✓ (row groups)                                                               | ✓                        | ✓ (cursors)                     | ✓                                            |
-| Files for the alignments                   | 1 (the annotated log)                          | 1                           | 1                           | `meta.json` + 1 per write batch                                               | `meta.json` + 2 per batch | 1                                | 1                                             |
-| Java 8                                     | ✓ OpenXES (used by ProM)                      | ✓ Jackson, Gson            | ✓ Jackson, Gson            | ✓ parquet-java 1.16.0 with Hadoop 3.3.0 jars (~24 MB), verified in ProM 6.15 | ~ as D                    | ✓ sqlite-jdbc (Xerial)          | ? duckdb_jdbc, Java 8 support not verified    |
-| Python                                     | ✓ pm4py                                       | ✓ json (standard library)  | ✓ json (standard library)  | ✓ pyarrow, pandas, Polars, DuckDB                                            | ✓ as D                   | ✓ sqlite3 (standard library)    | ✓ duckdb                                     |
-| Rust                                       | ✓ process_mining                              | ✓ serde_json               | ✓ serde_json               | ✓ parquet (arrow-rs), Polars                                                 | ✓ as D                   | ✓ rusqlite                      | ✓ duckdb                                     |
-| Native libraries needed in Java            | no                                             | no                          | no                          | yes for ZSTD (zstd-jni, bundled per platform), no for GZIP                    | as D                      | yes, bundled per platform        | yes, bundled per platform                     |
-| Readable by other tools                    | ✓ process mining tools (ignore the attribute) | ~ any JSON tool, own schema | ~ any JSON tool, own schema | ✓ pandas, R, Spark, Polars, DuckDB                                           | ✓ as D                   | ✓ any SQLite client             | ~ DuckDB only                                 |
-| Format stability                           | ✓ XES (IEEE 1849) standard, own attribute     | ~ own schema                | ~ own schema                | ✓ Apache Parquet, open standard                                              | ✓ as D                   | ✓ stable file format since 2004 | ~ compatibility across versions to be checked |
+| Criterion                                  | A                                              | B                           | C                           | D                                                                             | D′                        | E-SQLite                             | E-DuckDB                                      |
+|--------------------------------------------|------------------------------------------------|-----------------------------|-----------------------------|-------------------------------------------------------------------------------|---------------------------|--------------------------------------|-----------------------------------------------|
+| Human-readable                             | ✓ (XML)                                       | ✓                          | ✓                          | ✗ (✓ as CSV, without compression)                                           | ✗                        | ✗                                   | ✗                                            |
+| Stores the full alignment content and ties | ✗                                             | ✗                          | ✓                          | ✓                                                                            | ✓                        | ✓                                   | ✓                                            |
+| Size per alignment (rough estimate)        | ≤ 140 B (≤ 40 B compact), on top of the log    | ~15 B per (LPM, event)      | ~100 B                      | ~10–20 B                                                                      | ~20–40 B                  | ~100–150 B                           | ~50 B                                         |
+| Size at S (rough estimate)                 | ≤ 14 GB (≤ 4 GB compact) + log                 | 1.5–150 GB                  | 0.1–10 GB                   | 10 MB–2 GB                                                                    | 20 MB–4 GB                | 0.1–15 GB                            | 50 MB–5 GB                                    |
+| Size at L (rough estimate)                 | ≤ 14 TB (≤ 4 TB compact) + log                 | 1.5–150 TB                  | 0.1–10 TB                   | 10 GB–2 TB                                                                    | 20 GB–4 TB                | 0.1–15 TB                            | 50 GB–5 TB                                    |
+| Streaming read and write                   | ~ (OpenXES loads the whole log)                | ~ (streaming JSON parser)   | ~ (streaming JSON parser)   | ✓ (row groups)                                                               | ✓                        | ✓ (cursors)                         | ✓                                            |
+| Files for the alignments                   | 1 (the annotated log)                          | 1                           | 1                           | `meta.json` + 1 per write batch                                               | `meta.json` + 2 per batch | 1                                    | 1                                             |
+| Java 8                                     | ✓ OpenXES (used by ProM)                      | ✓ Jackson, Gson            | ✓ Jackson, Gson            | ✓ parquet-java 1.16.0 with Hadoop 3.3.0 jars (~24 MB), verified in ProM 6.15 | ✓ as D                   | ✓ sqlite-jdbc, not verified in ProM | ? duckdb_jdbc, Java 8 support not verified    |
+| Python                                     | ✓ pm4py                                       | ✓ json (standard library)  | ✓ json (standard library)  | ✓ pyarrow, pandas, Polars, DuckDB                                            | ✓ as D                   | ✓ sqlite3 (standard library)        | ✓ duckdb                                     |
+| Rust                                       | ✓ process_mining                              | ✓ serde_json               | ✓ serde_json               | ✓ parquet (arrow-rs), Polars                                                 | ✓ as D                   | ✓ rusqlite                          | ✓ duckdb                                     |
+| Native libraries needed in Java            | no                                             | no                          | no                          | yes for ZSTD (zstd-jni, bundled per platform), no for GZIP                    | as D                      | yes, bundled per platform            | yes, bundled per platform                     |
+| Readable by other tools                    | ✓ process mining tools (ignore the attribute) | ~ any JSON tool, own schema | ~ any JSON tool, own schema | ✓ pandas, R, Spark, Polars, DuckDB                                           | ✓ as D                   | ✓ any SQLite client                 | ~ DuckDB only                                 |
+| Format stability                           | ✓ XES (IEEE 1849) standard, own attribute     | ~ own schema                | ~ own schema                | ✓ Apache Parquet, open standard                                              | ✓ as D                   | ✓ stable file format since 2004     | ~ compatibility across versions to be checked |
 
 The sizes assume about 4 events per alignment and the alignment counts of the groups (S: 1M–100M, L: 1B–100B).
 
@@ -670,12 +670,16 @@ A spike wrote and read 200,000 rows of the occurrence table of D, with ZSTD, fro
   Python and Rust. Its weakness is the event-centric queries (UC-R2, UC-R4, UC-R8, UC-R9), which scan the whole table.
   Its library works on Java 8 in ProM (see [Parquet in ProM](#parquet-in-prom-spike)).
 - **D′** fixes UC-R4 and UC-R8 by storing the data twice, but not UC-R2 and UC-R9.
-- **E-SQLite** is the best fit for the event-centric point queries and all writes, and has the best Java 8 support. Its
-  weaknesses are the aggregates, the full scans, and the size, which is about ten times that of D.
+- **E-SQLite** is the best fit for the event-centric point queries and all writes, and its library supports Java 8,
+  though it is not verified in ProM. Its weaknesses are the aggregates, the full scans, and the size, which is about ten
+  times that of D.
 - **E-DuckDB** combines the columnar strengths of D with indexes and in-place writes, but its index behavior and its
   Java 8 support are not verified.
 
 ## Decision
+
+> **Decided:** one logical data model in three formats (C, D, E) — no single option fits readability, size and
+> updates at once.
 
 The local alignments are described by one **logical data model**, which can be stored in one of **three
 formats**.
@@ -721,7 +725,6 @@ or trace.
 - New dependencies: parquet-java and a part of Hadoop (about 24 MB, including the native ZSTD library) for D, and
   `sqlite-jdbc`, which contains native libraries, for E. In ProM, the D writer has to set the Parquet and Hadoop loggers
   to WARN, and some shared libraries are loaded from other packages (see [Parquet in ProM](#parquet-in-prom-spike)).
-- The limit of C (1,000,000 local alignments) and the sizes in the analysis are estimates, not measurements.
 
 ## References
 
@@ -737,3 +740,10 @@ or trace.
 - [sqlite-jdbc](https://github.com/xerial/sqlite-jdbc) (Java library of E-SQLite, Java 8, native libraries)
 - [DuckDB: Java (JDBC) Client](https://duckdb.org/docs/api/java) (Java library of E-DuckDB, Java 8 support not
   verified)
+
+## Unresolved Questions
+
+- Do the estimates hold? The limit of C (1,000,000 local alignments) and the sizes in the analysis are estimates, not
+  measurements; a benchmark at S is to confirm them.
+- Does `sqlite-jdbc` work in ProM? Like `zstd-jni` in D, it loads a native library, but unlike D, E has not been
+  tried in ProM (see [Parquet in ProM](#parquet-in-prom-spike)).
