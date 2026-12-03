@@ -301,8 +301,9 @@ result/
 ```
 
 The alignment between the event log and the lpms is stored in a `json` file that contains all optimal alignments between
-each pair of an lpm and trace. The event ids are used to denote the events in `log.xes` and the lpm ids are from the
-`lpms/` directory.
+each pair of an lpm and trace. Each alignment is a list of `[event, action]` pairs: the matched event and the action
+of the LPM it is matched to. The event ids are used to denote the events in `log.xes`, the lpm ids are from the
+`lpms/` directory, and the action ids are the ones defined in the Input.
 
 For each LPM, the occurrences are directly available.
 #### Example:
@@ -325,12 +326,52 @@ $lpm2$: a -> b -> d
  },
  "alignments": {
    "lpm1": {
-     "alignment1": ["t1-e1", "t1-e5"],
-     "alignment2": ["t1-e3", "t1-e5"],
-     "alignment3": ["t2-e1", "t2-e3"]
+     "alignment1": [
+       [
+         "t1-e1",
+         "t_a"
+       ],
+       [
+         "t1-e5",
+         "t_d"
+       ]
+     ],
+     "alignment2": [
+       [
+         "t1-e3",
+         "t_a"
+       ],
+       [
+         "t1-e5",
+         "t_d"
+       ]
+     ],
+     "alignment3": [
+       [
+         "t2-e1",
+         "t_a"
+       ],
+       [
+         "t2-e3",
+         "t_d"
+       ]
+     ]
    },
    "lpm2": {
-     "alignment1": ["t1-e1", "t1-e2", "t1-e5"]
+     "alignment1": [
+       [
+         "t1-e1",
+         "t_a"
+       ],
+       [
+         "t1-e2",
+         "t_b"
+       ],
+       [
+         "t1-e5",
+         "t_d"
+       ]
+     ]
    }
  }
 }
@@ -516,9 +557,7 @@ should be confirmed with a benchmark.
   - **A**: as described; the coverage queries (UC-R2, UC-R4, UC-R6, UC-R9) assume the annotated event log is loaded,
     since it is the event log itself
   - **B**: as described
-  - **C**: as described, but with the matched action stored for every event (e.g., `[["t1-e1", "t_a"], ...]`); without
-    it, C does not store the full alignment content, and the action of an event can only be derived when no two
-    actions of the LPM have the same label
+  - **C**: as described
   - **D**: Parquet sorted by `lpm_id`, `trace`, `occurrence`, compressed with ZSTD, one file per write batch, and
     deleted LPMs listed in `meta.json` (filtered out when reading, removed when the files are compacted)
   - **D′**: D, plus a second copy of the table sorted by `trace`, `event`
@@ -587,7 +626,7 @@ the targets of that group:
 | Criterion                                  | A                                              | B                           | C                           | D                                                                                        | D′                        | E-SQLite                         | E-DuckDB                                      |
 |--------------------------------------------|------------------------------------------------|-----------------------------|-----------------------------|------------------------------------------------------------------------------------------|---------------------------|----------------------------------|-----------------------------------------------|
 | Human-readable                             | ✓ (XML)                                       | ✓                          | ✓                          | ✗ (✓ as CSV, without compression)                                                      | ✗                        | ✗                               | ✗                                            |
-| Stores the full alignment content and ties | ✗                                             | ✗                          | ✓ (with actions)           | ✓                                                                                       | ✓                        | ✓                               | ✓                                            |
+| Stores the full alignment content and ties | ✗                                             | ✗                          | ✓                          | ✓                                                                                       | ✓                        | ✓                               | ✓                                            |
 | Size per alignment (rough estimate)        | ≤ 140 B (≤ 40 B compact), on top of the log    | ~15 B per (LPM, event)      | ~100 B                      | ~10–20 B                                                                                 | ~20–40 B                  | ~100–150 B                       | ~50 B                                         |
 | Size at S (rough estimate)                 | ≤ 14 GB (≤ 4 GB compact) + log                 | 1.5–150 GB                  | 0.1–10 GB                   | 10 MB–2 GB                                                                               | 20 MB–4 GB                | 0.1–15 GB                        | 50 MB–5 GB                                    |
 | Size at L (rough estimate)                 | ≤ 14 TB (≤ 4 TB compact) + log                 | 1.5–150 TB                  | 0.1–10 TB                   | 10 GB–2 TB                                                                               | 20 GB–4 TB                | 0.1–15 TB                        | 50 GB–5 TB                                    |
