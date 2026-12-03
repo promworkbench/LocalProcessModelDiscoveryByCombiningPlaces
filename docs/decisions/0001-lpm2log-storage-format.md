@@ -728,8 +728,8 @@ or trace.
 
 ## References
 
-- IEEE Std 1849-2023, *IEEE Standard for eXtensible Event Stream (XES) for Achieving Interoperability in Event Logs
-  and Event Streams* (Option A, format stability)
+- [IEEE Std 1849-2023, *IEEE Standard for eXtensible Event Stream (XES) for Achieving Interoperability in Event Logs
+  and Event Streams*](https://ieeexplore.ieee.org/document/7740858) (Option A, format stability)
 - [Apache Parquet: File Format](https://parquet.apache.org/docs/file-format/) (Option D, format stability)
 - [parquet-java](https://github.com/apache/parquet-java) (Java library of D, see
   [Parquet in ProM](#parquet-in-prom-spike))
