@@ -659,11 +659,54 @@ The sizes assume about 4 events per alignment and the alignment counts of the gr
 
 ## Decision
 
-<!-- To be filled in once review is complete. -->
+The local alignments are described by one **logical data model**, which can be stored in one of **three
+formats**.
+
+**Logical data model:**
+
+- metadata: the referenced event log, the LPM set and the alignment variant,
+- a set of occurrences, each stored independently of the others. An occurrence belongs to one LPM and one trace, and
+  consists of the events of that trace that it matches, each with the action of the LPM it is matched to. All
+  occurrence are stored separately.
+
+**Formats:**
+
+- **C (JSON):** the occurrence lists of Option C. It is
+  human-readable, and is limited to results of up to 1,000,000 local alignments (about 100 MB); writing a larger result
+  in this format is refused.
+- **D (Parquet):** the occurrence table of Option D, sorted by `lpm_id`, `trace`, `occurrence`, with one file per write
+  batch and the deleted LPMs listed in `meta.json`. It can optionally contain a second copy of the table sorted by
+  `trace`, `event` (D′), which is used for the event-centric queries when present and ignored otherwise.
+- **E (SQLite):** the tables and indexes of Option E, with `occurrences` as a `WITHOUT ROWID` table.
+
+Each format stores the complete logical data model, so the formats can be converted into each other without loss.
+
+As a rough guideline: C for small results that should be inspected or shared as text, D for large results and for the
+analysis in other tools (e.g., Python, Rust), and E for results that are updated often or are mostly queried by event
+or trace.
 
 ## Consequences
 
-<!-- To be filled in once review is complete. -->
+**Positive**
+
+- The format can be chosen per result, depending on whether readability, size or updates matter most.
+- Analyses are written against the logical data model and do not depend on the format.
+- Results in D and E can be read in Python and Rust with standard libraries, without our code.
+
+**Negative**
+
+- Three readers and writers have to be implemented, tested and maintained. Every format has to pass the same tests,
+  including that writing and reading back returns the same content (UC-W4), and that converting between the formats
+  is lossless.
+- The formats differ in what they do well: C rewrites the whole file on every write, D has to be compacted from time
+  to time and rewritten for UC-W3, and D′ doubles the size of D.
+- New dependencies: a Parquet library for D and `sqlite-jdbc`, which contains native libraries, for E.
+
+**Follow-up**
+
+- Verify that a Parquet library can be used from Java 8 in ProM before implementing D.
+- Define the JSON schema of C.
+- Run a benchmark at S to confirm the estimates of the analysis and, if needed, adjust the limit of C.
 
 ## References
 
