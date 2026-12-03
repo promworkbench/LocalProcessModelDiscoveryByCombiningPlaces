@@ -668,7 +668,7 @@ A spike wrote and read 200,000 rows of the occurrence table of D, with ZSTD, fro
   human-readable export.
 - **D** is the best fit for the LPM-centric queries, the aggregates, the full read and write, the size, and the use from
   Python and Rust. Its weakness is the event-centric queries (UC-R2, UC-R4, UC-R8, UC-R9), which scan the whole table.
-  Its library works on Java 8 in ProM (see *Parquet in ProM*).
+  Its library works on Java 8 in ProM (see [Parquet in ProM](#parquet-in-prom-spike)).
 - **D′** fixes UC-R4 and UC-R8 by storing the data twice, but not UC-R2 and UC-R9.
 - **E-SQLite** is the best fit for the event-centric point queries and all writes, and has the best Java 8 support. Its
   weaknesses are the aggregates, the full scans, and the size, which is about ten times that of D.
@@ -720,9 +720,20 @@ or trace.
   to time and rewritten for UC-W3, and D′ doubles the size of D.
 - New dependencies: parquet-java and a part of Hadoop (about 24 MB, including the native ZSTD library) for D, and
   `sqlite-jdbc`, which contains native libraries, for E. In ProM, the D writer has to set the Parquet and Hadoop loggers
-  to WARN, and some shared libraries are loaded from other packages (see *Parquet in ProM*).
+  to WARN, and some shared libraries are loaded from other packages (see [Parquet in ProM](#parquet-in-prom-spike)).
 - The limit of C (1,000,000 local alignments) and the sizes in the analysis are estimates, not measurements.
 
 ## References
 
-- 
+- IEEE Std 1849-2023, *IEEE Standard for eXtensible Event Stream (XES) for Achieving Interoperability in Event Logs
+  and Event Streams* (Option A, format stability)
+- [Apache Parquet: File Format](https://parquet.apache.org/docs/file-format/) (Option D, format stability)
+- [parquet-java](https://github.com/apache/parquet-java) (Java library of D, see
+  [Parquet in ProM](#parquet-in-prom-spike))
+- [zstd-jni](https://github.com/luben/zstd-jni) (native ZSTD library of D)
+- [SLF4J: Multiple bindings were found on the class path](https://www.slf4j.org/codes.html#multiple_bindings)
+  (logging in ProM, see [Parquet in ProM](#parquet-in-prom-spike))
+- [SQLite: Clustered Indexes and the WITHOUT ROWID Optimization](https://www.sqlite.org/withoutrowid.html) (format E)
+- [sqlite-jdbc](https://github.com/xerial/sqlite-jdbc) (Java library of E-SQLite, Java 8, native libraries)
+- [DuckDB: Java (JDBC) Client](https://duckdb.org/docs/api/java) (Java library of E-DuckDB, Java 8 support not
+  verified)
