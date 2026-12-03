@@ -201,8 +201,8 @@ result/
 The alignment between the event log and the lpms is stored in a `json` file that contains, for each pair of an lpm and
 trace, the move of every event in the trace: a synchronous move to the matched action t_x if the event is part of at
 least one occurrence of the lpm, or a move on log (>>) otherwise. All occurrences of the lpm in the trace are thus
-merged
-into one mapping, and it is not stored which events belong to the same occurrence. The event ids are used to denote the
+merged into one mapping, and it is not stored which events belong to the same occurrence. The event ids are used to
+denote the
 events in `log.xes` and the lpm ids are from the `lpms/` directory.
 
 For each lpm, the concrete occurrence lists need to be reconstructed from the stored mappings.
