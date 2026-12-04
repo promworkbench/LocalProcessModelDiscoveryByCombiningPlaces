@@ -657,7 +657,21 @@ model that another tool saves again may have new IDs. Our own reader and writer 
      State what was decided and, critically, why this option over the others.
      Reference the decision drivers above. -->
 
-> **Decided:** Option X — <one sentence rationale>
+> **Preliminary:** Option C as the main format; Option D (SQLite or Parquet) only when the LPM set is stored together
+> with its alignments.
+
+**Main format: C (ZIP of standard model files with a manifest).** It is the only option that fulfils all decision
+drivers, including portability, the most important one: the LPMs can be opened by process mining tools directly, and
+the manifest is plain JSON.
+
+**Lower-priority alternatives, only together with the alignments:**
+
+- **D (SQLite):** the tables of Option D, in the same database as the alignments of
+  [ADR-0001](0001-lpm2log-storage-format.md) (format E).
+- **D as Parquet:** the same tables as Parquet files, next to the alignments of ADR-0001 (format D).
+
+In both cases the LPM set and its alignments stay consistent in one storage. When the LPM set is stored or exchanged on
+its own, C is used.
 
 ## Consequences
 
@@ -692,3 +706,12 @@ model that another tool saves again may have new IDs. Our own reader and writer 
 you could draw inspiration.-->
 
 ## Unresolved Questions
+
+- How do the alignments stay valid when another tool rewrites the IDs of the actions? C and D store the action IDs as
+  the IDs of the model elements, which other tools do not always keep (see [ID round trip](#id-round-trip)), and the
+  alignment storage of [ADR-0001](0001-lpm2log-storage-format.md) references the actions by these IDs. Solving this
+  may change the occurrence format of ADR-0001. Possible adaptations:
+  - reference the actions by their label instead of their ID (requires unique labels within an LPM),
+  - store the label next to the ID, as a fallback when the ID no longer resolves,
+  - store a fingerprint of each LPM in the alignment storage, to detect that the LPM has changed,
+  - store a small context for each action, e.g., previous and next actions, to disambiguate actions with the same label.
