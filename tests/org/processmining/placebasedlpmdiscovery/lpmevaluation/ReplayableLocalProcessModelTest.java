@@ -60,4 +60,21 @@ public class ReplayableLocalProcessModelTest {
         // b never fired, so b -> c must not be marked as used
         Assert.assertEquals(Collections.singleton(new Pair<>(1, 3)), rlpm.getUsedPassages());
     }
+
+    @Test
+    public void givenDoubleChoicePlace_whenReplayed_thenPassagesFollowTheConsumedTokens() {
+        // a is 1, b is 2, c is 3, d is 4; the place {a, b} -> {c, d} replaying a d b c
+        ReplayableLocalProcessModel rlpm = new ReplayableLocalProcessModel();
+        for (int t = 1; t <= 4; ++t)
+            rlpm.addTransition(t, false);
+        rlpm.addConstraint("1", 0, new HashSet<>(Arrays.asList(3, 4)), new HashSet<>(Arrays.asList(1, 2)));
+
+        for (int t : new int[]{1, 4, 2, 3})
+            Assert.assertTrue(rlpm.fire(t));
+
+        // d consumed the token of a, and c the token of b; a -> c and b -> d never happened, although a fired
+        // before c
+        Assert.assertEquals(new HashSet<>(Arrays.asList(new Pair<>(1, 4), new Pair<>(2, 3))),
+                rlpm.getUsedPassages());
+    }
 }

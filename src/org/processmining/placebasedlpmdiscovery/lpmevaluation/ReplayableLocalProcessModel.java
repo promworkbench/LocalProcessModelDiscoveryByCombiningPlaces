@@ -1,6 +1,5 @@
 package org.processmining.placebasedlpmdiscovery.lpmevaluation;
 
-import com.google.common.collect.Sets;
 import org.apache.commons.math3.util.Pair;
 import org.processmining.placebasedlpmdiscovery.model.SimplePlace;
 import org.processmining.placebasedlpmdiscovery.model.lpmmodels.ExecutableLPMModel;
@@ -22,6 +21,9 @@ public class ReplayableLocalProcessModel implements ExecutableLPMModel {
     private boolean hasFired;
     private final List<Integer> firingSequence;
     private final Set<Pair<Integer, Integer>> usedPassages;
+    // the transition that produced the token currently in a constraint (a constraint holds at most one token);
+    // missing for an empty constraint and for initial tokens, which have no producer
+    private final Map<Integer, Integer> tokenProducers;
     private final Set<Integer> usedConstraints;
 
     private final Set<Integer> invisibleFired; // set that is used so that invisible transitions do not create
@@ -39,6 +41,7 @@ public class ReplayableLocalProcessModel implements ExecutableLPMModel {
         this.invisibleFired = new HashSet<>();
         this.firingSequence = new ArrayList<>();
         this.usedPassages = new HashSet<>();
+        this.tokenProducers = new HashMap<>();
         this.usedConstraints = new HashSet<>();
     }
 
@@ -53,6 +56,7 @@ public class ReplayableLocalProcessModel implements ExecutableLPMModel {
         this.invisibleFired = new HashSet<>();
         this.firingSequence = new ArrayList<>();
         this.usedPassages = new HashSet<>();
+        this.tokenProducers = new HashMap<>();
         this.usedConstraints = new HashSet<>();
     }
 
@@ -79,6 +83,7 @@ public class ReplayableLocalProcessModel implements ExecutableLPMModel {
         this.hasFired = rlpm.hasFired;
         this.firingSequence = new ArrayList<>(rlpm.getFiringSequence());
         this.usedPassages = new HashSet<>(rlpm.getUsedPassages());
+        this.tokenProducers = new HashMap<>(rlpm.tokenProducers);
         this.usedConstraints = new HashSet<>(rlpm.usedConstraints);
         this.silentFiresCount = rlpm.silentFiresCount;
         this.invisibleFired = new HashSet<>(rlpm.invisibleFired);
@@ -207,6 +212,10 @@ public class ReplayableLocalProcessModel implements ExecutableLPMModel {
                 Constraint constraint = this.constraintMap.get(inputConstraint);
                 constraint.takeTokens();
                 this.usedConstraints.add(inputConstraint); // constrained has been used
+                // the passage from the transition that produced the consumed token is used
+                Integer producer = this.tokenProducers.remove(inputConstraint);
+                if (producer != null)
+                    this.usedPassages.add(new Pair<>(producer, transition));
             }
         }
         // add tokens to all output constraints
@@ -214,6 +223,7 @@ public class ReplayableLocalProcessModel implements ExecutableLPMModel {
             for (Integer outputConstraint : this.outputConstraints.get(transition)) {
                 Constraint constraint = this.constraintMap.get(outputConstraint);
                 constraint.addTokens();
+                this.tokenProducers.put(outputConstraint, transition);
             }
         }
         if (!invisibleTransitions.contains(transition)) { // if a visible transition has fired
@@ -225,30 +235,8 @@ public class ReplayableLocalProcessModel implements ExecutableLPMModel {
             this.silentFiresCount++;
         }
         this.firingSequence.add(transition);
-        this.usedPassages.addAll(getUsedPassages(transition));
 
         return true;
-    }
-
-    /**
-     * Calculate the used passages after firing the latest transition
-     *
-     * @param transition: the fired transition
-     * @return the set of used passages
-     */
-    private Set<Pair<Integer, Integer>> getUsedPassages(int transition) {
-        Set<Integer> inConstraints = this.inputConstraints.get(transition);
-        if (inConstraints == null || inConstraints.isEmpty()) {
-            return new HashSet<>();
-        }
-
-        Set<Integer> inTransitions =
-                this.outputConstraints.entrySet()
-                        .stream()
-                        .filter(e -> !Sets.intersection(inConstraints, e.getValue()).isEmpty())
-                        .map(Map.Entry::getKey)
-                        .collect(Collectors.toSet());
-        return inTransitions.stream().map(t -> new Pair<>(t, transition)).collect(Collectors.toSet());
     }
 
     /**
