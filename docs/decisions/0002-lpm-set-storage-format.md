@@ -24,6 +24,12 @@ The set itself can also have information that does not belong to a single LPM, b
 For example, metadata on how the LPMs were discovered (the event log, the algorithm and its parameters), or some
 set-level scores.
 
+The occurrences of the LPMs in an event log are stored separately, in the format decided in
+[ADR-0001](0001-lpm2log-storage-format.md), and are out of scope here. That storage references the LPM set in its
+metadata, the LPMs by their ID, and the actions of an LPM by their ID within the LPM (see the
+[use cases](../use-cases/local-alignment-storage.md#terms)). These IDs therefore have to be kept when an LPM set is
+stored and read again.
+
 We need to decide which format (or formats) is the format in which LPM sets are stored and exchanged. More than one
 format can be chosen, e.g., one for exchange and one that keeps all information.
 
@@ -33,7 +39,8 @@ The choice affects (in order of importance):
 
 - portability: the LPM set can be read by other tools (ProM, PM4Py, …) without our code, ideally using standard
   formats,
-- completeness: the LPMs and the metadata on how they were discovered can be restored; scores optionally,
+- completeness: the LPMs (with the IDs of the LPMs and their actions) and the metadata on how they were discovered can
+  be restored; scores optionally,
 - language independence (nice to have): LPMs in other modelling languages than Petri nets can be stored,
 - extensibility: new scores and attributes can be stored without changing the format,
 - storage efficiency: the size does not explode with the additional information,
@@ -42,8 +49,13 @@ The choice affects (in order of importance):
 
 Expected access patterns for the data currently are:
 
-- Complete read/write (e.g., after a discovery, or as input of the alignment)
+- Complete read/write, e.g., after a discovery, or as input of the alignment with an event log
+  ([ADR-0001](0001-lpm2log-storage-format.md))
 - Reading only the scores, e.g., to rank, filter or compare LPMs
+- Reading a single LPM by its ID, e.g., to show the model of an LPM whose occurrences are read from the alignment
+  storage (UC-R1, UC-R3 and UC-R8 in the [use cases](../use-cases/local-alignment-storage.md#use-cases))
+- Adding and deleting single LPMs, so that the set stays in sync with the alignment storage (UC-W1 and UC-W5 in the
+  [use cases](../use-cases/local-alignment-storage.md#use-cases))
 
 ## Options Considered
 
@@ -121,6 +133,9 @@ lpms.9c1e...02b4.pnml,(a | b)(b | d),0.31,0.31,0.5,0.5,2.4,0.71,0.51
 
 - No metadata on how the LPMs were discovered (event log, algorithm, parameters) is stored; there is no file for it
   in the ZIP
+- The IDs of the actions (transitions) are not kept: the transitions are written to PNML only with their label, and
+  the import gives them new random IDs, so an alignment storage that references actions by ID
+  ([ADR-0001](0001-lpm2log-storage-format.md)) no longer matches the LPMs after a round trip
 - The structure (the naming of the entries, the CSV columns) is only defined by the code, so other tools have to
   know it to link the scores to the models
 - The link between the CSV and the PNML files is only by file name, so the CSV has to be kept consistent with the
@@ -229,6 +244,7 @@ $lpm1$: a -> d, with id `5f40...df7a`
 
 - All information of each LPM is stored and can be restored (including all evaluation results and the data they
   were computed from)
+- The IDs of the LPMs and of their actions (transitions) are kept
 - New scores and attributes are stored without a change of the exporter
 - One file, which can be parsed with any JSON library
 
