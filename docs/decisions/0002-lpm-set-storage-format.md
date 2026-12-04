@@ -31,25 +31,206 @@ Superseded by:
 <!-- One sub-section per option. Use the same structure for each so they are
      easy to compare. Add a rough complexity or cost indicator if relevant. -->
 
-### Option A: <Name>
+### Option A: ZIP of PNML Files with a CSV of Scores
 
-<!-- One-line description -->
+Each LPM is stored as an accepting Petri net in its own PNML file. A CSV file lists all LPMs with their scores. All
+files are packed into one ZIP file. This is the format of `ZipLPMExporter` (ProM export `zip`, import with
+`LPMResultZipImportPlugin`).
+
+#### Output
+
+```ascii
+lpms.zip
+├── lpms.<lpm_id_1>.pnml
+├── lpms.<lpm_id_2>.pnml
+├── ...
+├── lpms.<lpm_id_n>.pnml
+├── lpms.csv
+└── lpms-coverage.csv      (optional)
+```
+
+The prefix of every entry (`lpms` above) is the name of the ZIP file up to the first `.`. The id of an LPM is the
+UUID that is assigned to it during the discovery.
+
+- `<prefix>.<lpm_id>.pnml`: the LPM as an accepting Petri net (net, initial marking and final markings).
+- `<prefix>.csv`: one row per LPM, with the columns `Name` (the PNML file name), `Short String` (the places of the LPM
+  as `(inputs | outputs)`, sorted), one column per score (`Fitting Windows Score`, `Trace Support Score`,
+  `Lift Score`), each followed by its normalized value (`<score> (normalized)`), and `Aggregated Score`. A missing
+  score is an empty cell.
+- `<prefix>-coverage.csv`: only written if the event coverage was computed during the discovery. It has one row per
+  LPM and one column per covered event, named `<variantId>_<eventIndex>`. A cell holds the number of traces of the
+  variant if the LPM covers the event, and `0` otherwise.
+
+All other information about an LPM (e.g., the passage usage of the places, the histograms used for the scores) is not
+stored.
+
+#### Example:
+
+**Input:**
+
+$lpm1$: a -> d, with id `5f40...df7a`
+
+$lpm2$: a -> b -> d, with id `9c1e...02b4`
+
+**Output:**
+
+```ascii
+lpms.zip
+├── lpms.5f40...df7a.pnml
+├── lpms.9c1e...02b4.pnml
+└── lpms.csv
+```
+
+`lpms.csv`:
+
+```csv
+Name,Short String,Fitting Windows Score,Fitting Windows Score (normalized),Trace Support Score,Trace Support Score (normalized),Lift Score,Lift Score (normalized),Aggregated Score
+lpms.5f40...df7a.pnml,(a | d),0.62,0.62,0.5,0.5,1.8,0.64,0.59
+lpms.9c1e...02b4.pnml,(a | b)(b | d),0.31,0.31,0.5,0.5,2.4,0.71,0.51
+```
 
 **Pros**
-- 
+
+- The LPMs are in a standard format (PNML) that other tools (ProM, PM4Py) can read without our code
+- The scores can be read with any CSV tool (Excel, pandas) without reading the models
+- One file per LPM, so a single LPM can be read without reading the others
+- Size grows only with the models and the scores, not with the evaluation data
 
 **Cons**
-- 
 
-### Option B: <Name>
+- Only the Petri net, the id and the value and normalized value of a fixed set of scores are stored. Lost are: the
+  other evaluation results (e.g., event, transition and passage coverage, passage repetition), the data the scores
+  are computed from (e.g., transition counts), so the scores cannot be recomputed or aggregated differently, the
+  attributes of the covered events, the grouping information of the LPMs, the passage usage of the places, and the
+  class of the result
+- The score columns are fixed in code; a new score needs a change of the exporter (and the importer)
+- The link between the CSV and the PNML files is only by file name, and the CSV has to be kept consistent with the
+  PNML files by hand
+- Only Petri nets; LPMs in other languages (process trees, BPMN) need another model format in the ZIP
+- The coverage CSV has one column per covered event, so it gets very wide for large logs
 
-<!-- One-line description -->
+**Alternatives**
+
+- Store the models in another model format (BPMN, process tree) next to or instead of PNML
+- Store the scores in Parquet instead of CSV (typed columns, compressed)
+- Store a manifest (e.g., JSON) with the LPM ids, file names and scores instead of the CSV
+
+### Option B: Single JSON File of the Discovery Result
+
+The discovery result (the LPMs with all their information) is serialized to one JSON file with Gson. This is the format
+of `JsonExporter` (ProM export
+`json`, import with `LPMResultJsonImportPlugin`).
+
+#### Output
+
+```ascii
+lpms.json
+```
+
+The JSON has the class of the result (`attributeClass`) and the result itself (`data`). The result contains the list of
+LPMs; each LPM has its id, places (with input and output transitions, tokens, whether it is final and the additional
+information of the place), transitions, arcs and its additional information (the evaluation results with the result and
+the normalized result, and the data used to compute them, e.g., histograms of transition and passage counts). The JSON
+follows the fields of the Java classes, so there is no separate schema.
+
+#### Example:
+
+**Input:**
+
+$lpm1$: a -> d, with id `5f40...df7a`
+
+**Output:**
+
+```json
+{
+  "attributeClass": "StandardLPMDiscoveryResult",
+  "data": {
+    "lpms": [
+      {
+        "id": "5f40...df7a",
+        "places": [
+          {
+            "id": "3e93...a439",
+            "inputTransitions": [
+              {
+                "id": "c96e...4239",
+                "label": "a",
+                "invisible": false
+              }
+            ],
+            "outputTransitions": [
+              {
+                "id": "6a34...cd59",
+                "label": "d",
+                "invisible": false
+              }
+            ],
+            "numTokens": 0,
+            "isFinal": false,
+            "additionalInfo": {
+              "passageUsage": [
+                [
+                  {
+                    "inTr": "a",
+                    "outTr": "d"
+                  },
+                  6
+                ]
+              ]
+            }
+          }
+        ],
+        "transitions": {
+          "a": {
+            "id": "c96e...4239",
+            "label": "a",
+            "invisible": false
+          },
+          "d": {
+            "id": "6a34...cd59",
+            "label": "d",
+            "invisible": false
+          }
+        },
+        "arcs": [
+          ...
+        ],
+        "additionalInfo": {
+          ...
+        }
+      }
+    ]
+  }
+}
+```
 
 **Pros**
-- 
+
+- All information of each LPM is stored and can be restored (including all evaluation results and the data they
+  were computed from)
+- New scores and attributes are stored without a change of the exporter
+- Human-readable, and can be read with any JSON library
 
 **Cons**
-- 
+
+- The size grows with the evaluation data, not only with the models: `data/lpms/bpi2012_res10939-20250822.json` has
+  562 LPMs and is 126 MB, most of it 822,577 serialized activity objects (`className`/`originalObject`);
+  `data/lpms/artificialBig.json` is 1.2 GB
+- Information of the result that is not part of an LPM is not stored: the input of the discovery and the set-level
+  results (e.g., the event coverage of the LPM set, which Option A does store), since these fields are `transient`
+- The whole file has to be parsed to read one LPM or only the scores
+- The format follows the Java classes, so it changes when the classes change, e.g., older files
+  (`data/lpms/artificialSmall_est0.9_3models.json`) have `elements` and `sorted` at the top level instead of
+  `attributeClass` and `data`
+- The JSON contains Java class names (`attributeClass`, `className`), so other tools cannot read it without knowing
+  our code
+- The Petri nets are not in a standard model format
+
+**Alternatives**
+
+- Define a JSON Schema for the format, independent of the Java classes
+- JSON Lines (one LPM per line), so LPMs can be read one by one
+- Compress the file (e.g., `lpms.json.gz`)
 
 ### Option C: <Name>
 
