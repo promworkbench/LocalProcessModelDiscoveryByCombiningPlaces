@@ -112,20 +112,23 @@ lpms.9c1e...02b4.pnml,(a | b)(b | d),0.31,0.31,0.5,0.5,2.4,0.71,0.51
 
 - The LPMs are in a standard format (PNML) that other tools (ProM, PM4Py) can read without our code
 - The scores can be read with any CSV tool (Excel, pandas) without reading the models
-- One file per LPM, so a single LPM can be read without reading the others
-- Size grows only with the models and the scores, not with the evaluation data
+- The LPMs and their scores, the most important information, are restored
+- One file per LPM, so the structure can also hold LPMs in other modelling languages (e.g., a `.ptml` or `.bpmn` file
+  per LPM), and a single LPM can be read without reading the others
+- The size grows only with the models and the scores, not with the data the scores are computed from
 
 **Cons**
 
-- Only the Petri net, the id and the value and normalized value of a fixed set of scores are stored. Lost are: the
-  other evaluation results (e.g., event, transition and passage coverage, passage repetition), the data the scores
-  are computed from (e.g., transition counts), so the scores cannot be recomputed or aggregated differently, the
-  attributes of the covered events, the grouping information of the LPMs, the passage usage of the places, and the
-  class of the result
-- The score columns are fixed in code; a new score needs a change of the exporter (and the importer)
-- The link between the CSV and the PNML files is only by file name, and the CSV has to be kept consistent with the
+- No metadata on how the LPMs were discovered (event log, algorithm, parameters) is stored; there is no file for it
+  in the ZIP
+- The structure (the naming of the entries, the CSV columns) is only defined by the code, so other tools have to
+  know it to link the scores to the models
+- The link between the CSV and the PNML files is only by file name, so the CSV has to be kept consistent with the
   PNML files by hand
-- Only Petri nets; LPMs in other languages (process trees, BPMN) need another model format in the ZIP
+- The score columns are fixed in code; a new score needs a change of the exporter and the importer
+- Only the value and normalized value of the scores are stored; the other evaluation results (e.g., event, transition
+  and passage coverage), the data the scores are computed from (so they cannot be recomputed or aggregated differently),
+  the attributes of the covered events, the grouping of the LPMs and the passage usage of the places are lost
 - The coverage CSV has one column per covered event, so it gets very wide for large logs
 
 **Alternatives**
@@ -137,8 +140,7 @@ lpms.9c1e...02b4.pnml,(a | b)(b | d),0.31,0.31,0.5,0.5,2.4,0.71,0.51
 ### Option B: Single JSON File of the Discovery Result
 
 The discovery result (the LPMs with all their information) is serialized to one JSON file with Gson. This is the format
-of `JsonExporter` (ProM export
-`json`, import with `LPMResultJsonImportPlugin`).
+of `JsonExporter` (ProM export `json`, import with `LPMResultJsonImportPlugin`).
 
 #### Output
 
@@ -228,22 +230,25 @@ $lpm1$: a -> d, with id `5f40...df7a`
 - All information of each LPM is stored and can be restored (including all evaluation results and the data they
   were computed from)
 - New scores and attributes are stored without a change of the exporter
-- Human-readable, and can be read with any JSON library
+- One file, which can be parsed with any JSON library
 
 **Cons**
 
-- The size grows with the evaluation data, not only with the models: `data/lpms/bpi2012_res10939-20250822.json` has
-  562 LPMs and is 126 MB, most of it 822,577 serialized activity objects (`className`/`originalObject`);
-  `data/lpms/artificialBig.json` is 1.2 GB
-- Information of the result that is not part of an LPM is not stored: the input of the discovery and the set-level
-  results (e.g., the event coverage of the LPM set, which Option A does store), since these fields are `transient`
-- The whole file has to be parsed to read one LPM or only the scores
-- The format follows the Java classes, so it changes when the classes change, e.g., older files
+- The JSON follows our Java classes and contains their names (`attributeClass`, `className`), and the Petri nets are
+  not in a standard model format, so other tools can parse the file but need to know our code to interpret it
+- No metadata on how the LPMs were discovered is stored: the input of the discovery is `transient`, and the
+  configuration is not part of the result (`StandardLPMDiscoveryResult.getConfig()` is not implemented)
+- Set-level results are not stored either (e.g., the event coverage of the LPM set, which Option A does store),
+  since they are `transient`
+- The structure of an LPM is specific to Petri nets (places, transitions, arcs); other modelling languages need new
+  classes, which change the format
+- The format changes when the Java classes change, e.g., older files
   (`data/lpms/artificialSmall_est0.9_3models.json`) have `elements` and `sorted` at the top level instead of
   `attributeClass` and `data`
-- The JSON contains Java class names (`attributeClass`, `className`), so other tools cannot read it without knowing
-  our code
-- The Petri nets are not in a standard model format
+- The size grows with the data the scores are computed from, not only with the models:
+  `data/lpms/bpi2012_res10939-20250822.json` has 562 LPMs and is 126 MB, most of it 822,577 serialized activity
+  objects (`className`/`originalObject`); `data/lpms/artificialBig.json` is 1.2 GB
+- The whole file has to be parsed to read one LPM or only the scores
 
 **Alternatives**
 
