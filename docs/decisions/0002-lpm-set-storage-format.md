@@ -414,6 +414,127 @@ lpms.zip
 - A directory instead of a ZIP, so that single LPMs can be added or deleted without rewriting
 - Keep Option B next to it as an internal format that stores all information of the LPMs
 - A CSV or Parquet file of the scores next to the manifest, for tools that only need the scores
+- An existing standard for the manifest instead of our own schema, so that the manifest can also be read by tools that
+  do not know our format:
+  - RO-Crate (`ro-crate-metadata.json`), which describes the files of a package and how they were produced (provenance),
+    so the metadata on how the LPMs were discovered (tool, version, parameters, input event log) can be
+    expressed in its terms
+  - Frictionless Data Package (`datapackage.json`), which describes the files of a package as resources with their
+    format and schema
+
+### Option D: SQLite Database
+
+The LPM set is stored in a single SQLite database file. One table holds the LPMs: their ID, their modelling language,
+the model in a standard model format as text (e.g., PNML), and optionally their scores. Another table holds the
+metadata on how the LPMs were discovered. As in Option C, the IDs of the actions are the IDs of the model elements in
+the model (e.g., the `id` of a transition in PNML).
+
+When this format is used, the alignments of the LPMs with an event log can be stored in the same database, e.g., as the
+occurrence table of [ADR-0001](0001-lpm2log-storage-format.md) (Option E), which references the LPMs by their ID. The
+LPMs and their alignments are then in a single file and stay consistent.
+
+#### Output
+
+```ascii
+lpms.sqlite
+├── discovery      (one row per metadata entry)
+├── lpms           (one row per LPM)
+├── lpm_scores     (one row per LPM and score, optional)
+└── occurrences    (optional, the alignments of ADR-0001)
+```
+
+- `discovery(key, value)`: the metadata on how the LPMs were discovered (the event log, the algorithm with its
+  version, and its parameters), and the version of the format.
+- `lpms(id, language, model)`: one row per LPM, with the model as text in the format given by `language`.
+- `lpm_scores(lpm_id, score, value, normalized)`: one row per LPM and score, so new scores need no new columns.
+
+#### Example:
+
+**Input:**
+
+$lpm1$: a -> d, with id `5f40...df7a`
+
+$lpm2$: a -> b -> d, with id `9c1e...02b4`
+
+**Output:**
+
+```sql
+CREATE TABLE discovery
+(
+  key   TEXT PRIMARY KEY,
+  value TEXT
+);
+CREATE TABLE lpms
+(
+  id       TEXT PRIMARY KEY,
+  language TEXT NOT NULL,
+  model    TEXT NOT NULL
+);
+CREATE TABLE lpm_scores
+(
+  lpm_id     TEXT REFERENCES lpms (id),
+  score      TEXT,
+  value      REAL,
+  normalized REAL,
+  PRIMARY KEY (lpm_id, score)
+);
+```
+
+`discovery`:
+
+| key             | value   |
+|-----------------|---------|
+| formatVersion   | 1.0     |
+| eventLog.name   | log.xes |
+| eventLog.sha256 | ...     |
+| algorithm.name  | ...     |
+| parameters      | {...}   |
+
+`lpms`:
+
+| id          | language | model                                                              |
+|-------------|----------|--------------------------------------------------------------------|
+| 5f40...df7a | pnml     | `<pnml>...<transition id="c96e...4239">...</transition>...</pnml>` |
+| 9c1e...02b4 | pnml     | `<pnml>...</pnml>`                                                 |
+
+`lpm_scores`:
+
+| lpm_id      | score          | value | normalized |
+|-------------|----------------|-------|------------|
+| 5f40...df7a | fittingWindows | 0.62  | 0.62       |
+| 5f40...df7a | lift           | 1.8   | 0.64       |
+| 9c1e...02b4 | fittingWindows | 0.31  | 0.31       |
+
+**Pros**
+
+- A single file that can be read with any SQLite client or library (Python, R, Java, …), and the format of SQLite
+  files is stable
+- The IDs of the LPMs and of their actions, the metadata on how the LPMs were discovered and the scores are stored
+- The alignments ([ADR-0001](0001-lpm2log-storage-format.md)) can be stored in the same file, so the LPM set and its
+  alignments cannot get out of sync
+- LPMs in other modelling languages are rows with another `language`
+- New scores are new rows, not new columns
+- A single LPM or only the scores can be read with a query, without reading the whole set
+- Single LPMs can be added and deleted without rewriting the file (UC-W1, UC-W5 of the
+  [use cases](../use-cases/local-alignment-storage.md#use-cases))
+
+**Cons**
+
+- The models are text inside a database, so process mining tools (ProM, PM4Py) cannot open them directly; the model has
+  to be extracted first
+- The tables and columns are our own schema, which other tools have to know to interpret the database
+- As in Option C, a PNML writer that keeps the transition IDs is needed
+- The Java library (sqlite-jdbc) bundles native libraries per platform
+- The file is binary, so it cannot be inspected or compared without an SQLite tool
+
+**Alternatives**
+
+- Parquet instead of SQLite: one Parquet file per table (or the `lpms` table with the scores as columns), which can be
+  read with pandas, R, Spark, Polars and DuckDB, and compresses well, but single LPMs cannot be added or deleted
+  without rewriting the file, and the alignments are stored in separate files
+- DuckDB instead of SQLite (see ADR-0001, Option E)
+- Store the model as a structured table (places, transitions, arcs) instead of PNML text, which makes the model
+  queryable, but is specific to Petri nets and not a standard model format
 
 ## Decision
 
@@ -442,7 +563,11 @@ lpms.zip
 
 <!-- Links to benchmarks, tickets, prior discussions, external documentation. -->
 
--
+- [RO-Crate Metadata Specification 1.2](https://www.researchobject.org/ro-crate/specification/1.2/) (manifest
+  alternative of Option C)
+- [Frictionless Data Package (v2)](https://datapackage.org/standard/data-package/) (manifest alternative of Option C)
+- [SQLite: Database File Format](https://www.sqlite.org/fileformat.html) (Option D)
+- [Apache Parquet: File Format](https://parquet.apache.org/docs/file-format/) (Parquet alternative of Option D)
 
 ### Prior Art
 
