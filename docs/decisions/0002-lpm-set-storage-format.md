@@ -272,15 +272,148 @@ $lpm1$: a -> d, with id `5f40...df7a`
 - JSON Lines (one LPM per line), so LPMs can be read one by one
 - Compress the file (e.g., `lpms.json.gz`)
 
-### Option C: <Name>
+### Option C: ZIP of Standard Model Files with a Manifest
 
-<!-- One-line description -->
+Each LPM is stored in its own file in a standard model format (e.g., PNML). A manifest (JSON) describes the set: the
+metadata on how the LPMs were discovered and, for each LPM, its ID, its model file, its modelling language and,
+optionally, its scores. The manifest has a documented JSON Schema and a format version, independent of the Java
+classes. All files are packed into one ZIP file (or kept in a directory with the same structure).
+
+#### Output
+
+```ascii
+lpms.zip
+├── manifest.json
+└── lpms/
+    ├── <lpm_id_1>.pnml
+    ├── <lpm_id_2>.pnml
+    ├── ...
+    └── <lpm_id_n>.pnml
+```
+
+- `manifest.json`:
+  - `formatVersion`: the version of the format,
+  - `discovery`: the metadata on how the LPMs were discovered (the event log, the algorithm with its version, and its
+    parameters),
+  - `lpms`: one entry per LPM with its `id`, the path of its `model` file, its `language`, and optionally its
+    `scores`, a map from the name of a score to its value and normalized value.
+- `lpms/<lpm_id>.<ext>`: the LPM in a standard model format. Should contain action IDs as IDs of the model elements in
+  the file, e.g., the `id` of a transition in PNML, so they are kept without an extra mapping. An LPM in another
+  modelling language is a file with another extension (e.g., `.ptml`, `.bpmn`) and another `language` in the manifest.
+
+#### Example:
+
+**Input:**
+
+$lpm1$: a -> d, with id `5f40...df7a`
+
+$lpm2$: a -> b -> d, with id `9c1e...02b4`
+
+**Output:**
+
+```ascii
+lpms.zip
+├── manifest.json
+└── lpms/
+    ├── 5f40...df7a.pnml
+    └── 9c1e...02b4.ptml
+```
+
+`manifest.json`:
+
+```json
+{
+  "formatVersion": "1.0",
+  "discovery": {
+    "eventLog": {
+      "name": "log.xes",
+      "sha256": "..."
+    },
+    "algorithm": {
+      "name": "...",
+      "version": "..."
+    },
+    "parameters": {
+      ...
+    }
+  },
+  "lpms": [
+    {
+      "id": "5f40...df7a",
+      "model": "lpms/5f40...df7a.pnml",
+      "language": "pnml",
+      "scores": {
+        "fittingWindows": {
+          "value": 0.62,
+          "normalized": 0.62
+        },
+        "traceSupport": {
+          "value": 0.5,
+          "normalized": 0.5
+        },
+        "lift": {
+          "value": 1.8,
+          "normalized": 0.64
+        }
+      }
+    },
+    {
+      "id": "9c1e...02b4",
+      "model": "lpms/9c1e...02b4.ptml",
+      "language": "ptml",
+      "scores": {
+        ...
+      }
+    }
+  ]
+}
+```
+
+`lpms/5f40...df7a.pnml` (excerpt), with the IDs of the actions as transition IDs:
+
+```xml
+<transition id="c96e...4239">
+  <name>
+    <text>a</text>
+  </name>
+</transition>
+<transition id="6a34...cd59">
+<name>
+  <text>d</text>
+</name>
+</transition>
+```
 
 **Pros**
-- 
+
+- The LPMs are in standard model formats, and the manifest is plain JSON with a documented schema, so other tools can
+  read the set without our code
+- The IDs of the LPMs and of their actions are kept, so the set matches an alignment storage
+  ([ADR-0001](0001-lpm2log-storage-format.md))
+- The metadata on how the LPMs were discovered is stored
+- LPMs in other modelling languages are stored as files in their own standard format, next to the Petri nets
+- New scores are stored without changing the format (the scores are a map)
+- The format is defined by the schema and its version, not by the Java classes
+- The size grows only with the models and the scores
+- The scores can be read from the manifest without reading the models, and a single LPM can be read without reading
+  the others
 
 **Cons**
-- 
+
+- The current PNML export does not keep the transition IDs, so a PNML writer that sets them is needed; whether
+  other tools (ProM, PM4Py) keep the IDs when they read and write the PNML has to be checked
+- The manifest and the model files have to be kept consistent (every entry has a file and every file an entry)
+- Adding or deleting an LPM in a ZIP means rewriting the ZIP (not in the directory variant)
+- The data the scores are computed from and the other evaluation results are not stored, so the scores cannot be
+  recomputed without the event log
+- A new format, so an exporter and an importer have to be written, and the existing files (Options A and B) have to
+  be converted or their importers kept
+
+**Alternatives**
+
+- A directory instead of a ZIP, so that single LPMs can be added or deleted without rewriting
+- Keep Option B next to it as an internal format that stores all information of the LPMs
+- A CSV or Parquet file of the scores next to the manifest, for tools that only need the scores
 
 ## Decision
 
