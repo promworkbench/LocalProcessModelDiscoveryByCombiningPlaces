@@ -400,8 +400,10 @@ lpms.zip
 
 **Cons**
 
-- The current PNML export does not keep the transition IDs, so a PNML writer that sets them is needed; whether
-  other tools (ProM, PM4Py) keep the IDs when they read and write the PNML has to be checked
+- The current PNML export does not keep the transition IDs, so a PNML writer that sets them is needed
+- Other tools do not always keep the IDs of the model elements when they read and write a model (e.g., ProM generates
+  new IDs for PNML, PM4Py for PTML, see [ID round trip](#id-round-trip)), so a set that is changed and saved by another
+  tool may no longer match an alignment storage
 - The manifest and the model files have to be kept consistent (every entry has a file and every file an entry)
 - Adding or deleting an LPM in a ZIP means rewriting the ZIP (not in the directory variant)
 - The data the scores are computed from and the other evaluation results are not stored, so the scores cannot be
@@ -523,7 +525,8 @@ CREATE TABLE lpm_scores
 - The models are text inside a database, so process mining tools (ProM, PM4Py) cannot open them directly; the model has
   to be extracted first
 - The tables and columns are our own schema, which other tools have to know to interpret the database
-- As in Option C, a PNML writer that keeps the transition IDs is needed
+- As in Option C, a PNML writer that keeps the transition IDs is needed, and a model that is extracted and saved by
+  another tool may lose the IDs (see [ID round trip](#id-round-trip))
 - The Java library (sqlite-jdbc) bundles native libraries per platform
 - The file is binary, so it cannot be inspected or compared without an SQLite tool
 
@@ -535,6 +538,118 @@ CREATE TABLE lpm_scores
 - DuckDB instead of SQLite (see ADR-0001, Option E)
 - Store the model as a structured table (places, transitions, arcs) instead of PNML text, which makes the model
   queryable, but is specific to Petri nets and not a standard model format
+
+## Analysis
+
+The options are evaluated against the decision drivers and the expected access patterns. The sizes are measured; the
+other ratings are based on reasoning about the formats and the current code.
+
+### Assumptions
+
+- The options are rated in the following variants:
+  - **A**: as implemented (`ZipLPMExporter`)
+  - **B**: as implemented (`JsonExporter`)
+  - **C**: as described, with our own manifest schema and a PNML writer that keeps the transition IDs; the RO-Crate and
+    Data Package alternatives are discussed in the [notes](#notes)
+  - **D**: as described, with a PNML writer that keeps the transition IDs; the Parquet alternative is discussed in the
+    [notes](#notes)
+- An LPM set has 1,000–100,000 LPMs (the numbers of LPMs in the
+  [scale](../use-cases/local-alignment-storage.md#scale) of the alignment storage).
+- Reading and writing are done by a reader and writer of the format (our own, or one of another tool); there is no
+  index built beforehand by the application.
+
+### Ratings
+
+- ✓: fulfils the driver or supports the access pattern
+- ~: fulfils it partially, or only with extra effort (e.g., a rewrite of the whole file)
+- ✗: does not fulfil it
+
+### Size
+
+Measured on `data/lpms/bpi2012_res10939-20250822.json` (562 LPMs with all their evaluation results). A is written with
+`ZipLPMExporter`. C and D are built from the PNML files of A: C packs them into a ZIP with a manifest, D stores them
+as text in the `lpms` table. Both store all evaluation results from B for each LPM (value and normalized value)
+as
+scores, not only the three scores of A.
+
+| Option | Size (562 LPMs) | Per LPM | Extrapolated to 100,000 LPMs |
+|--------|-----------------|---------|------------------------------|
+| A      | 0.62 MB         | ~1.2 KB | ~120 MB                      |
+| B      | 126 MB          | ~235 KB | ~23 GB                       |
+| C      | 0.63 MB         | ~1.2 KB | ~120 MB                      |
+| D      | 3.1 MB          | ~5.7 KB | ~570 MB                      |
+
+- The PNML files are 3.5 KB per LPM uncompressed (1.9 MB in total); the ZIP compresses them to about a third. D stores
+  them uncompressed, which makes it about five times larger than A and C.
+- The CSV of A (three scores) is 127 KB; the manifest of C (all evaluation results) is 341 KB.
+- B is about 200 times larger than A and C, because it stores the data the scores are computed from. Reading it takes
+  9–14 s.
+
+### Decision Drivers
+
+| Driver                               | A                                                           | B                                             | C                                            | D                                                          |
+|--------------------------------------|-------------------------------------------------------------|-----------------------------------------------|----------------------------------------------|------------------------------------------------------------|
+| Portability                          | ~ models in PNML, but the link to the CSV is our convention | ✗ Java class names, no standard model format | ✓ standard model files, documented manifest | ~ any SQLite client, but models are text in our own schema |
+| Completeness: LPM IDs                | ✓ (file name)                                              | ✓                                            | ✓                                           | ✓                                                         |
+| Completeness: action IDs             | ✗ new IDs on import                                        | ✓                                            | ✓ (needs our PNML writer)                   | ✓ (needs our PNML writer)                                 |
+| Completeness: discovery metadata     | ✗                                                          | ✗ (`transient`, config not implemented)      | ✓                                           | ✓                                                         |
+| Completeness: scores                 | ~ three fixed scores                                        | ✓ including the data they are computed from  | ✓                                           | ✓                                                         |
+| Language independence (nice to have) | ~ the ZIP could, the exporter and importer do not           | ✗ Petri net classes                          | ✓                                           | ✓                                                         |
+| Extensibility                        | ✗ fixed score columns                                      | ✓                                            | ✓ scores are a map                          | ✓ scores are rows                                         |
+| Storage efficiency                   | ✓ ~1.2 KB per LPM                                          | ✗ ~235 KB per LPM                            | ✓ ~1.2 KB per LPM                           | ✓ ~5.7 KB per LPM                                         |
+| Long-term maintenance cost           | ~ format only defined by the code                           | ✗ changes with the Java classes              | ✓ versioned schema                          | ✓ versioned schema                                        |
+| Partial access (future)              | ✓ CSV, single ZIP entry                                    | ✗ full parse                                 | ✓ manifest, single ZIP entry                | ✓ queries                                                 |
+
+### Access Patterns
+
+| Access pattern                  | A                         | B                              | C                                        | D                 |
+|---------------------------------|---------------------------|--------------------------------|------------------------------------------|-------------------|
+| Complete read/write             | ✓                        | ~ seconds already for 562 LPMs | ✓                                       | ✓                |
+| Reading only the scores         | ✓ CSV                    | ✗ full parse                  | ✓ manifest                              | ✓ query          |
+| Reading a single LPM by its ID  | ✓ ZIP entry by file name | ✗ full parse                  | ✓ ZIP entry from the manifest           | ✓ primary key    |
+| Adding and deleting single LPMs | ~ rewrite of the ZIP      | ✗ rewrite of the whole file   | ~ rewrite of the ZIP (✓ as a directory) | ✓ insert, delete |
+
+### ID Round Trip
+
+C and D store the IDs of the actions as the IDs of the model elements.
+We checked whether these IDs are kept when another tool reads and writes the model in ProM 6 (packages PetriNets,
+ProcessTree and BPMN) and PM4Py (`pm4py-core`, branch `release`):
+
+| Format | ProM: kept on import                                           | ProM: written on export               | PM4Py: kept on import             | PM4Py: written on export                |
+|--------|----------------------------------------------------------------|---------------------------------------|-----------------------------------|-----------------------------------------|
+| PNML   | ✗ only used to connect the arcs                               | ✗ new IDs (`n0`, `n1`, …)            | ✓ as the name of the transition  | ✓                                      |
+| PTML   | ✓ as the ID of the node (must be a UUID)                      | ✓                                    | ✗ only used to connect the nodes | ✗ new UUIDs                            |
+| BPMN   | ~ as the attribute `Original id` (only for a selected diagram) | ✗ new IDs from the internal node IDs | ✓ as the ID of the node          | ✓ for tasks (flows get an `id` prefix) |
+
+Reading a set with another tool therefore gives access to the IDs in the files only where the import keeps them, and a
+model that another tool saves again may have new IDs. Our own reader and writer keep the IDs in all three formats.
+
+### Notes
+
+- **A** loses the IDs of the actions in the round trip through its own exporter and importer (see Option A), so a set
+  stored as A no longer matches an alignment storage.
+- **B** is the only option that stores the data the scores are computed from. This is not required (see Context), but
+  B can be kept as an internal format next to another option.
+- **C with RO-Crate or a Data Package** instead of our own manifest: the manifest becomes readable by tools that know
+  these standards, and the discovery metadata can be expressed as provenance (RO-Crate). The ratings do not change,
+  except portability, which no longer depends on our documentation.
+- **D with Parquet** instead of SQLite: smaller (compressed, columnar), readable with pandas, R, Spark, Polars and
+  DuckDB, but adding and deleting single LPMs needs a rewrite (~), and the alignments cannot be in the same file.
+- **D with the alignments in the same database** ([ADR-0001](0001-lpm2log-storage-format.md), Option E): the LPM set
+  and the alignments are always consistent, but the LPM set can then not be shared without the alignments (or has to be
+  extracted first).
+
+### Summary
+
+- **A** is small and portable for the models and the scores, but it loses the IDs of the actions and stores no
+  discovery metadata, so it fails the completeness driver, which is the second most important.
+- **B** keeps all information of the LPMs, but it is not portable, not stable, about 200 times larger than the others,
+  and stores no discovery metadata. It drops out as the storage and exchange format.
+- **C** fulfils all drivers. Its weaknesses are adding and deleting single LPMs in a ZIP (not in a directory), the
+  PNML writer that has to be written, and that other tools may not keep the IDs when they save the models again.
+- **D** fulfils all drivers and the access patterns, and can hold the alignments too. Its weakness is portability: the
+  models are text inside a database with our own schema, so process mining tools cannot open them directly. It is
+  about five times larger than C, which is still small.
 
 ## Decision
 
@@ -568,6 +683,8 @@ CREATE TABLE lpm_scores
 - [Frictionless Data Package (v2)](https://datapackage.org/standard/data-package/) (manifest alternative of Option C)
 - [SQLite: Database File Format](https://www.sqlite.org/fileformat.html) (Option D)
 - [Apache Parquet: File Format](https://parquet.apache.org/docs/file-format/) (Parquet alternative of Option D)
+- [PM4Py source code, branch `release`](https://github.com/pm4py/pm4py-core/tree/release/pm4py/objects) (importers and
+  exporters of PNML, PTML and BPMN, see [ID round trip](#id-round-trip))
 
 ### Prior Art
 
