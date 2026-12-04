@@ -18,18 +18,23 @@ LPMs are usually small models covering on average up to five activities, but for
 discovered. Besides the model itself, an LPM can optionally come with additional information:
 
 - scores (e.g., fitting windows, trace support, lift), each with a value and a normalized value,
-- the data the scores are computed from (e.g., transition and passage counts),
+- the data the scores are computed from (e.g., transition and passage counts).
 
 The set itself can also have information that does not belong to a single LPM, but is valuable on group level.
+For example, metadata on how the LPMs were discovered (the event log, the algorithm and its parameters), or some
+set-level scores.
 
-We need to decide which format (or formats) is the format in which LPM sets are stored and exchanged.
+We need to decide which format (or formats) is the format in which LPM sets are stored and exchanged. More than one
+format can be chosen, e.g., one for exchange and one that keeps all information.
 
 ## Decision Drivers
 
-The choice affects:
+The choice affects (in order of importance):
 
-- portability: the LPM set can be read by other tools (ProM, PM4Py, …) without our code,
-- completeness: which information of the LPMs and of the set can be restored,
+- portability: the LPM set can be read by other tools (ProM, PM4Py, …) without our code, ideally using standard
+  formats,
+- completeness: the LPMs and the metadata on how they were discovered can be restored; scores optionally,
+- language independence (nice to have): LPMs in other modelling languages than Petri nets can be stored,
 - extensibility: new scores and attributes can be stored without changing the format,
 - storage efficiency: the size does not explode with the additional information,
 - long-term maintenance cost: the format does not change with our Java classes,
