@@ -11,20 +11,34 @@ Superseded by:
 
 ## Context
 
-<!-- What is the situation that requires a decision?
-     Describe the problem, constraints, and relevant background.
-     Be specific: volume of data, access patterns, team size, timelines — whatever
-     is relevant. This section should be understandable without prior context. -->
+We need to store _sets of Local Process Models (LPMs)_, e.g., the result of an LPM discovery, so that they can be read
+again later by our own tools and external ones.
+
+LPMs are usually small models covering on average up to five activities, but for a single event log thousands can be
+discovered. Besides the model itself, an LPM can optionally come with additional information:
+
+- scores (e.g., fitting windows, trace support, lift), each with a value and a normalized value,
+- the data the scores are computed from (e.g., transition and passage counts),
+
+The set itself can also have information that does not belong to a single LPM, but is valuable on group level.
+
+We need to decide which format (or formats) is the format in which LPM sets are stored and exchanged.
 
 ## Decision Drivers
 
-<!-- What matters most when evaluating options? List 3–6 criteria.
-     Examples: query performance, operational complexity, cost, portability,
-     team familiarity, licensing. -->
+The choice affects:
 
--
--
--
+- portability: the LPM set can be read by other tools (ProM, PM4Py, …) without our code,
+- completeness: which information of the LPMs and of the set can be restored,
+- extensibility: new scores and attributes can be stored without changing the format,
+- storage efficiency: the size does not explode with the additional information,
+- long-term maintenance cost: the format does not change with our Java classes,
+- partial access (future): a single LPM or only the scores can be read without reading the whole set.
+
+Expected access patterns for the data currently are:
+
+- Complete read/write (e.g., after a discovery, or as input of the alignment)
+- Reading only the scores, e.g., to rank, filter or compare LPMs
 
 ## Options Considered
 
