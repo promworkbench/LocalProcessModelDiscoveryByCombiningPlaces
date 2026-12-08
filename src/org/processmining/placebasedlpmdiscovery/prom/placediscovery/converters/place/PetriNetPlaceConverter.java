@@ -11,6 +11,21 @@ import java.util.Map;
 import java.util.Set;
 
 public class PetriNetPlaceConverter extends AbstractPlaceConverter<AcceptingPetriNet> {
+
+    private final boolean keepInitialMarking;
+
+    public PetriNetPlaceConverter() {
+        this(false);
+    }
+
+    /**
+     * @param keepInitialMarking if true, every place gets as many tokens as its net place has in the initial
+     *                           marking; otherwise all places are empty
+     */
+    public PetriNetPlaceConverter(boolean keepInitialMarking) {
+        this.keepInitialMarking = keepInitialMarking;
+    }
+
     @Override
     public Set<Place> convert(AcceptingPetriNet result) {
         Set<Place> discoveredPlaces = new HashSet<>();
@@ -50,6 +65,8 @@ public class PetriNetPlaceConverter extends AbstractPlaceConverter<AcceptingPetr
                         else
                             place.addOutputTransition(transitionMap.get(transition.getLabel()));
                     });
+            if (keepInitialMarking && result.getInitialMarking() != null)
+                place.setNumTokens(result.getInitialMarking().occurrences(pnPlace));
             discoveredPlaces.add(place);
         }
 //        PlaceUtils.print(discoveredPlaces);

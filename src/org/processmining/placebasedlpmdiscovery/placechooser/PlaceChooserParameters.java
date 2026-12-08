@@ -19,7 +19,7 @@ public class PlaceChooserParameters {
         this.chosenActivities = chosenActivities;
         this.coveredPassagesThreshold = 0.3;
         this.followRelationsLimit = 7;
-        this.placeChooserFactory = PlaceChooserFactory.main();
+        this.placeChooserFactory = PlaceChooserFactory.liftCoverage();
     }
 
     /**

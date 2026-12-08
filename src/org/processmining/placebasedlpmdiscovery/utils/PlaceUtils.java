@@ -286,6 +286,73 @@ public class PlaceUtils {
         return passages;
     }
 
+    /**
+     * Puts all places into one Petri net. Transitions are shared by label: every distinct transition label becomes one
+     * transition of the net (invisible if the transition is invisible), connected to all the places that contain it.
+     * Each place is labelled with its short string, e.g. "(a | b c)". The inverse of
+     * {@link #getPlacesFromPetriNet(Petrinet)}. Initial tokens of the places are not kept: a Petrinet has no marking,
+     * see {@link #toAcceptingPetriNet(Collection, String)} for that.
+     *
+     * @param places  the places
+     * @param netName the label of the created Petri net
+     * @return the Petri net
+     */
+    public static Petrinet toPetriNet(Collection<Place> places, String netName) {
+        return toPetriNet(places, netName, new HashMap<>());
+    }
+
+    /**
+     * Like {@link #toPetriNet(Collection, String)}, with the initial tokens of the places as the initial marking and
+     * no final markings.
+     *
+     * @param places  the places
+     * @param netName the label of the created Petri net
+     * @return the accepting Petri net
+     */
+    public static AcceptingPetriNet toAcceptingPetriNet(Collection<Place> places, String netName) {
+        Map<Place, org.processmining.models.graphbased.directed.petrinet.elements.Place> netPlaces =
+                new IdentityHashMap<>();
+        Petrinet net = toPetriNet(places, netName, netPlaces);
+        Marking initial = new Marking();
+        netPlaces.forEach((place, netPlace) -> {
+            if (place.getNumTokens() > 0)
+                initial.add(netPlace, place.getNumTokens());
+        });
+        return new AcceptingPetriNetImpl(net, initial, new HashSet<>());
+    }
+
+    /**
+     * @param netPlaces filled with the net place created for each place
+     */
+    private static Petrinet toPetriNet(
+            Collection<Place> places, String netName,
+            Map<Place, org.processmining.models.graphbased.directed.petrinet.elements.Place> netPlaces) {
+        Petrinet net = PetrinetFactory.newPetrinet(netName);
+        Map<String, org.processmining.models.graphbased.directed.petrinet.elements.Transition> transitions =
+                new HashMap<>();
+        Function<Transition, org.processmining.models.graphbased.directed.petrinet.elements.Transition> netTransition =
+                t -> transitions.computeIfAbsent(t.getLabel(), label -> {
+                    org.processmining.models.graphbased.directed.petrinet.elements.Transition created =
+                            net.addTransition(label);
+                    created.setInvisible(t.isInvisible());
+                    return created;
+                });
+
+        // sorted, so that the same places always give the same net
+        List<Place> sorted = new ArrayList<>(places);
+        sorted.sort(Comparator.comparing(Place::getShortString));
+        for (Place place : sorted) {
+            org.processmining.models.graphbased.directed.petrinet.elements.Place netPlace =
+                    net.addPlace(place.getShortString());
+            netPlaces.put(place, netPlace);
+            for (Transition t : place.getInputTransitions())
+                net.addArc(netTransition.apply(t), netPlace);
+            for (Transition t : place.getOutputTransitions())
+                net.addArc(netPlace, netTransition.apply(t));
+        }
+        return net;
+    }
+
     public static Set<Place> getPlacesFromPetriNet(Petrinet petrinet) {
         AcceptingPetriNet acceptingPetriNet = new AcceptingPetriNetImpl(petrinet);
         PetriNetPlaceConverter converter = new PetriNetPlaceConverter();
