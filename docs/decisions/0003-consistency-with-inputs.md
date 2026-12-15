@@ -193,26 +193,27 @@ remapped in memory.
 
 ## Analysis
 
-| Driver           | L1 | L2                       | L3                      | L4                  | L5                            | M1 | M2                 | M3                            |
-|------------------|----|--------------------------|-------------------------|---------------------|-------------------------------|----|--------------------|-------------------------------|
-| Correctness      | ✗ | ✓                       | ✓                      | ✓                  | ✓                            | ✗ | ~ duplicate labels | ✓                            |
-| Robustness       | ✓ | ✗ any new serialization | ✓                      | ✓                  | ~ unrelated attribute changes | ✗ | ✓                 | ✓                            |
-| Interoperability | ✓ | ✓                       | ~ own definition        | ~ own definition    | ~ largest own definition      | ✓ | ✓                 | ~ own definition              |
-| Cost             | ✓ | ~ one pass over the file | ~ one pass over the log | ~ as L3, MB per log | ~ one pass, all attributes    | ✓ | ✓                 | ~ replay for duplicate labels |
-| Simplicity       | ✓ | ✓                       | ~                       | ✗                  | ✗                            | ✓ | ✓                 | ~                             |
+| Driver           | L1 | L2                       | L3                      | L4                  | L5                            | M1 | M2             | M3                            |
+|------------------|----|--------------------------|-------------------------|---------------------|-------------------------------|----|----------------|-------------------------------|
+| Correctness      | ✗ | ✓                       | ✓                      | ✓                  | ✓                            | ✗ | ✗ changed LPM | ✓                            |
+| Robustness       | ✓ | ✗ any new serialization | ✓                      | ✓                  | ~ unrelated attribute changes | ✗ | ✓             | ✓                            |
+| Interoperability | ✓ | ✓                       | ~ own definition        | ~ own definition    | ~ largest own definition      | ✓ | ✓             | ~ own definition              |
+| Cost             | ✓ | ~ one pass over the file | ~ one pass over the log | ~ as L3, MB per log | ~ one pass, all attributes    | ✓ | ✓             | ~ replay for duplicate labels |
+| Simplicity       | ✓ | ✓                       | ~                       | ✗                  | ✗                            | ✓ | ✓             | ~                             |
 
-- **L1 and M1** fail correctness: they are the reason for this ADR.
+- **L1 and M1** fail correctness.
 - **L2** detects too much: every result becomes stale when the log is only saved again.
 - **L4** gives a finer result than L3, but only for changed traces; a removed trace still shifts all following ones.
   It is deferred (see [Unresolved Questions](#unresolved-questions)).
 - **L5** also covers the other attributes, but the alignments depend only on the positions and activities of the events,
   so for them it only adds false reports compared to L3. It becomes relevant for results that use other attributes,
   e.g., timestamps.
-- **M2** loses which of several actions with the same label was matched, and drops the IDs that ADR-0001 introduced for
-  exactly this case.
-- **M3** is considered without its alternatives. Writing the IDs back would change an LPM set by reading it, although
-  the set may have been written by another tool, or may be read-only or shared. Storing the whole structure is larger,
-  and a fingerprint is enough to detect a change.
+- **M2** fails correctness like M1: a changed LPM is not detected as long as the labels stay the same. In addition, it
+  loses which of several actions with the same label was matched, which is why ADR-0001 uses IDs.
+- **M3** alternatives:
+    - Writing the IDs back would change an LPM set by reading it, although the set may have been written by another
+      tool, or may be read-only or shared.
+    - Storing the whole structure is larger, and a fingerprint is enough to detect a change.
 
 ## Decision
 
@@ -320,24 +321,43 @@ a␝␟b␝␟a␝␟c␝␟d␝␟␞a␝␟x␝␟d␝␟␞
 
 #### LPM Fingerprint
 
-For an LPM that is a Petri net:
+For an LPM that is a Petri net, the string consists of three parts. Numbers are written as decimal numbers.
 
-- The transitions are written as their labels (a silent transition as the empty string), sorted, each followed by ␟,
-  and then ␜.
-- A place is written as four fields, each followed by ␝:
+1. **Transitions:** the labels of the transitions (a silent transition as the empty string), sorted, each followed by ␟.
+   The part ends with ␜.
+2. **Places:** each place is written as three fields, each followed by ␝, and then ␞:
     - the sorted labels of its input transitions, each followed by ␟,
     - the sorted labels of its output transitions, each followed by ␟,
-    - its tokens in the initial marking,
-    - its tokens in each final marking, sorted, each followed by ␟,
+    - its tokens in the initial marking.
 
-  and then ␞. Token counts are written as decimal numbers.
-- The places are written sorted, after the transitions.
+   The places are sorted, and the part ends with ␜. The distinct place strings are numbered 1, 2, 3, ... in this order,
+   so places with the same string share a number (e.g., 1, 1, 2), since their order is arbitrary.
+3. **Final markings:** for each place with tokens in the marking, the number of the place and its tokens, each followed
+   by ␝, and then ␞. These entries are sorted within a marking, and each marking ends with ␜. The markings are sorted
+   as well. A net without final markings is treated as having one empty final marking.
+
+The fingerprint describes the net as it is stored in the LPM set, not a tool's internal representation of it, which may
+leave out or merge elements.
 
 Example: `lpm1` of ADR-0001 (a → d: one place from `a` to `d`, no tokens, one empty final marking):
 
 ```
-a␟d␟␜a␟␝d␟␝0␝0␟␝␞
+a␟d␟␜a␟␝d␟␝0␝␞␜␜
 ```
+
+| Piece  | Meaning                                       |
+|--------|-----------------------------------------------|
+| `a␟d␟` | the transitions `a` and `d`                   |
+| `␜`    | end of the transitions                        |
+| `a␟␝`  | place 1: its input transitions                |
+| `d␟␝`  | place 1: its output transitions               |
+| `0␝`   | place 1: its tokens in the initial marking    |
+| `␞`    | end of place 1                                |
+| `␜`    | end of the places                             |
+| `␜`    | end of the only final marking, which is empty |
+
+If the final marking had one token in the place, the string would end with `␜1␝1␝␞␜` (place 1 has 1 token) instead of
+`␜␜`.
 
 For other modelling languages, the fingerprint is defined when they are supported.
 
@@ -372,13 +392,14 @@ The check changes neither the stored result nor its inputs.
 - Checking the event log needs one pass over it; the remapping needs a replay when an LPM has actions with the same
   label.
 - The LPM fingerprint describes a Petri net only up to its labels: two different nets whose places have the same labels
-  and tokens have the same fingerprint. With several final markings, it does not record which counts belong to the same
-  marking.
+  and tokens have the same fingerprint.
 - A changed event log makes the whole result stale, also when only one trace changed.
 
 **Follow-up actions**
 
-- [ ] Implement both fingerprints, with test vectors (input and expected hash) that other implementations can use
+- [ ] Implement both fingerprints, with test vectors (input and expected hash) that other implementations can use.
+    - In our code, the LPM fingerprint has to be computed from the `AcceptingPetriNet`, since `LocalProcessModel` has no
+      final markings and merges transitions with the same label
 - [ ] Add the metadata to the readers and writers of ADR-0001
 - [ ] Use `eventlog` for the event log in the discovery metadata of ADR-0002
 - [ ] Implement the check and the remapping in the reader
