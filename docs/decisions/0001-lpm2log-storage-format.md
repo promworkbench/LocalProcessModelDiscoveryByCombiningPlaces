@@ -686,20 +686,26 @@ formats**.
 
 **Logical data model:**
 
-- metadata: the referenced event log, the LPM set and the alignment variant,
+- metadata: the referenced event log, the LPM set (with their fingerprints and actions) and the alignment variant; the
+  event log, the LPM set and the aligned LPMs are described and checked as defined
+  in [ADR-0003](0003-consistency-with-inputs.md),
 - a set of occurrences, each stored independently of the others. An occurrence belongs to one LPM and one trace, and
   consists of the events of that trace that it matches, each with the action of the LPM it is matched to. All
   occurrence are stored separately.
 
 **Formats:**
 
-- **C (JSON):** the occurrence lists of Option C. It is
+- **C (JSON):** the occurrence lists of Option C, with the metadata in the `meta` object. It is
   human-readable, and is limited to results of up to 1,000,000 local alignments (about 100 MB); writing a larger result
   in this format is refused.
 - **D (Parquet):** the occurrence table of Option D, sorted by `lpm_id`, `trace`, `occurrence`, with one file per write
   batch and the deleted LPMs listed in `meta.json`. It can optionally contain a second copy of the table sorted by
-  `trace`, `event` (D′), which is used for the event-centric queries when present and ignored otherwise.
-- **E (SQLite):** the tables and indexes of Option E, with `occurrences` as a `WITHOUT ROWID` table.
+  `trace`, `event` (D′), which is used for the event-centric queries when present and ignored otherwise. The event log,
+  the LPM set and the variant are stored in `meta.json`; the details of the LPMs are in the tables `lpms` and `actions`,
+  written as Parquet files in the same batches as the occurrences.
+- **E (SQLite):** the tables and indexes of Option E, with `occurrences` as a `WITHOUT ROWID` table. The event log, the
+  LPM set and the variant are stored in `meta` (with JSON values); the details of the LPMs in the tables `lpms` and
+  `actions`.
 
 Each format stores the complete logical data model, so the formats can be converted into each other without loss.
 
@@ -714,6 +720,8 @@ or trace.
 - The format can be chosen per result, depending on whether readability, size or updates matter most.
 - Analyses are written against the logical data model and do not depend on the format.
 - Results in D and E can be read in Python and Rust with standard libraries, without our code.
+- Stored alignments can be checked against the event log and the LPM set they are used with (see
+  [ADR-0003](0003-consistency-with-inputs.md)).
 
 **Negative**
 
