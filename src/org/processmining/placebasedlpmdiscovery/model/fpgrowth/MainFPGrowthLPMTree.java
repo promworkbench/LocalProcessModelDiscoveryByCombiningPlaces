@@ -118,6 +118,9 @@ public class MainFPGrowthLPMTree extends FPGrowthLPMTree<MainFPGrowthLPMTreeNode
     // TODO: Should this be in this class and can it be resolved more elegantly instead of going through all the
     //  possible evaluation results?
     public void updateAllTotalCount(WindowTotalCounter windowTotalCounter, Integer totalTraceCount, XLog log) {
+        // computed once and shared (read-only) by all nodes, instead of traversing the log per node
+        Map<String, Integer> eventCountPerActivity =
+                Collections.unmodifiableMap(LogUtils.getEventCountPerActivity(log));
         for (MainFPGrowthLPMTreeNode node : this.nodes) {
             for (LPMCollectorResult res : node.getAdditionalInfo().getCollectorResults().values()) {
                 if (StandardLPMEvaluationResultId.FittingWindowsEvaluationResult.equals(res.getId())) {
@@ -125,7 +128,7 @@ public class MainFPGrowthLPMTree extends FPGrowthLPMTree<MainFPGrowthLPMTreeNode
                 } else if (StandardLPMEvaluationResultId.TraceSupportEvaluationResult.equals(res.getId())) {
                     ((TraceSupportEvaluationResult) res).setTotalTraceCount(totalTraceCount);
                 } else if (StandardLPMEvaluationResultId.EventCoverageEvaluationResult.equals(res.getId())) {
-                    ((EventCoverageEvaluationResult) res).setEventCountPerActivity(LogUtils.getEventCountPerActivity(log));
+                    ((EventCoverageEvaluationResult) res).setEventCountPerActivity(eventCountPerActivity);
                 } else if (StandardLPMEvaluationResultId.LiftEvaluationResult.equals(res.getId())) {
                     LiftEvaluationResult liftResult = (LiftEvaluationResult) res;
                     liftResult.setTotal(windowTotalCounter.getWindowCount());
