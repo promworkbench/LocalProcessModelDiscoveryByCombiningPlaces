@@ -10,10 +10,7 @@ import org.processmining.placebasedlpmdiscovery.model.logs.activities.ActivityCa
 import org.processmining.placebasedlpmdiscovery.model.logs.traces.EventLogTraceTransformer;
 import org.processmining.placebasedlpmdiscovery.model.logs.tracevariants.ActivityBasedTotallyOrderedEventLogTraceVariant;
 
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
+import java.util.*;
 import java.util.stream.Collectors;
 
 public class LPMTemporaryWindowInfoCreator {
@@ -21,6 +18,9 @@ public class LPMTemporaryWindowInfoCreator {
     private final IntegerMappedLog log;
     private final SlidingWindowInfo windowInfo;
     private final ActivityBasedTotallyOrderedEventLogTraceVariant parentSequence;
+    // the original traces of the parent variant; the same for every lpm in the window, so it is built once (lazily,
+    // windows without lpms never need it) and shared read-only by all temporary infos created here
+    private Set<XTrace> originalTraces;
 
     public LPMTemporaryWindowInfoCreator(SlidingWindowInfo windowInfo, IntegerMappedLog log,
                                          ActivityBasedTotallyOrderedEventLogTraceVariant parentSequence) {
@@ -41,7 +41,14 @@ public class LPMTemporaryWindowInfoCreator {
                 windowInfo.getWindowCount(),
                 windowInfo.getEndPos(),
                 this.parentSequence,
-                this.extractOriginalTraces(this.parentSequence));
+                this.getOriginalTraces());
+    }
+
+    private Set<XTrace> getOriginalTraces() {
+        if (this.originalTraces == null) {
+            this.originalTraces = Collections.unmodifiableSet(extractOriginalTraces(this.parentSequence));
+        }
+        return this.originalTraces;
     }
 
     private Set<XTrace> extractOriginalTraces(ActivityBasedTotallyOrderedEventLogTraceVariant parentSequence) {
